@@ -12,7 +12,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly("net.strokkur.japutil:code-gen:0.1.4")
+    compileOnly("net.strokkur.japutil:code-gen:0.1.5-SNAPSHOT")
+    compileOnly("net.strokkur.japutil:source-map:0.1.5-SNAPSHOT")
     compileOnly("org.jetbrains:annotations:26.1.0")
 
     testImplementation(platform(libs.junit.bom))
@@ -28,7 +29,6 @@ java {
 tasks.shadowJar {
     configurations = listOf(project.configurations.compileClasspath.get())
     archiveClassifier = ""
-    relocate("net.strokkur.japutil", "dev.minestomunited.invoke.shaded.japutil")
 }
 
 listOf(configurations.apiElements, configurations.runtimeElements).forEach {

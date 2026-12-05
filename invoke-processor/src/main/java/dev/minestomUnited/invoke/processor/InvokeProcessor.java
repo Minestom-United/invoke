@@ -1,7 +1,6 @@
 package dev.minestomUnited.invoke.processor;
 
 import java.io.IOException;
-import java.io.Writer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,9 +9,7 @@ import java.util.Set;
 
 import dev.minestomUnited.invoke.InvokeService;
 import javax.annotation.processing.AbstractProcessor;
-import javax.annotation.processing.Filer;
 import javax.annotation.processing.Generated;
-import javax.annotation.processing.Messager;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
 import javax.annotation.processing.SupportedAnnotationTypes;
@@ -20,20 +17,11 @@ import javax.annotation.processing.SupportedOptions;
 import javax.annotation.processing.SupportedSourceVersion;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.Element;
-import javax.lang.model.element.ElementKind;
-import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
-import javax.lang.model.util.Elements;
-import javax.lang.model.util.Types;
-import javax.tools.Diagnostic;
-import javax.tools.JavaFileObject;
 import net.strokkur.jap.code.CodeGenUtil;
 import net.strokkur.jap.code.annotations.CodeAnnotation;
 import net.strokkur.jap.code.classmodel.CodeClass;
+import net.strokkur.jap.code.classmodel.CodeClassLike;
 import net.strokkur.jap.code.classmodel.CodeField;
 import net.strokkur.jap.code.classmodel.builder.ClassBuilder;
 import net.strokkur.jap.code.classmodel.builder.MethodBuilder;
@@ -45,6 +33,16 @@ import net.strokkur.jap.code.type.CodeType;
 import net.strokkur.jap.code.type.CodeTypes;
 import net.strokkur.jap.code.type.preset.JavaTypes;
 import net.strokkur.jap.code.util.Modifiers;
+import net.strokkur.jap.source.SourceMapProcessor;
+import net.strokkur.jap.source.SourceMapUtil;
+import net.strokkur.jap.source.classmodel.SourceClassLike;
+import net.strokkur.jap.source.classmodel.SourceField;
+import net.strokkur.jap.source.classmodel.SourceInterface;
+import net.strokkur.jap.source.classmodel.SourceMethod;
+import net.strokkur.jap.source.classmodel.SourceMethodParameter;
+import net.strokkur.jap.source.classmodel.SourceRecord;
+import net.strokkur.jap.source.type.ClassLikeType;
+import net.strokkur.jap.source.type.SourceType;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnknownNullability;
@@ -74,7 +72,7 @@ import static net.strokkur.jap.code.statement.Statements.variableDeclaration;
 })
 @SupportedOptions({"invoke.packageName", "invoke.clientSuffix"})
 @SupportedSourceVersion(SourceVersion.RELEASE_25)
-public class InvokeProcessor extends AbstractProcessor {
+public class InvokeProcessor extends AbstractProcessor implements SourceMapProcessor {
 
     public static final String SERVICE_ANNOTATION = "dev.minestomUnited.invoke.InvokeService";
     public static final String RUNTIME_SERVICE_ANNOTATION = "dev.minestomUnited.invoke.runtime.InvokeService";
@@ -111,72 +109,60 @@ public class InvokeProcessor extends AbstractProcessor {
      * validated.
      *
      * @param annotations the annotations present this round
-     * @param roundEnv    access to the annotated elements
+     * @param round       access to the annotated elements
      * @return true, this processor claims the annotation
      */
     @Override
-    public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
-        Elements elements = processingEnv.getElementUtils();
-        List<Element> services = new ArrayList<>(roundEnv.getElementsAnnotatedWith(InvokeService.class));
-        TypeElement runtimeAnnotation = elements.getTypeElement(RUNTIME_SERVICE_ANNOTATION);
-        if (runtimeAnnotation != null) {
-            for (Element e : roundEnv.getElementsAnnotatedWith(runtimeAnnotation)) {
-                if (!services.contains(e)) {
-                    services.add(e);
-                }
+    public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
+        SourceMapUtil mapUtil = new SourceMapUtil(this);
+
+        for (Element element : round.getElementsAnnotatedWith(InvokeService.class)) {
+            SourceClassLike classLike = mapUtil.parseClassElement((TypeElement) element);
+
+            if (!(classLike instanceof SourceInterface service)) {
+                messager().errorSource("@InvokeService can only be applied to an interface", classLike);
+                continue;
             }
-        }
-        for (Element service : services) {
+
             processService(service);
         }
         return true;
     }
 
-    private void processService(Element service) {
-        Messager messager = processingEnv.getMessager();
-        if (service.getKind() != ElementKind.INTERFACE || !(service instanceof TypeElement serviceType)) {
-            messager.printMessage(Diagnostic.Kind.ERROR,
-                "@InvokeService can only be applied to an interface, found " + service.getKind()
-                    + " " + service.getSimpleName(), service);
-            return;
-        }
-        String serviceName = serviceType.getQualifiedName().toString();
-
-        List<ExecutableElement> methods = new ArrayList<>();
-        for (Element enclosed : service.getEnclosedElements()) {
-            if (enclosed.getKind() != ElementKind.METHOD) {
-                continue;
-            }
-            ExecutableElement method = (ExecutableElement) enclosed;
-            Set<Modifier> modifiers = method.getModifiers();
-            if (modifiers.contains(Modifier.STATIC) || modifiers.contains(Modifier.PRIVATE) || method.isDefault()) {
+    private void processService(SourceInterface service) {
+        List<SourceMethod> methods = new ArrayList<>();
+        for (SourceMethod method : service.methods()) {
+            if (method.modifiers().contains(Modifiers.PRIVATE) ||
+                method.modifiers().contains(Modifiers.STATIC) ||
+                method.modifiers().contains(Modifiers.DEFAULT)) {
                 continue;
             }
             methods.add(method);
         }
 
-        boolean failed = false;
-        Map<String, List<ExecutableElement>> byName = new LinkedHashMap<>();
-        for (ExecutableElement method : methods) {
-            byName.computeIfAbsent(method.getSimpleName().toString(), _ -> new ArrayList<>()).add(method);
+        Map<String, List<SourceMethod>> byName = new LinkedHashMap<>();
+        for (SourceMethod method : methods) {
+            byName.computeIfAbsent(method.name(), _ -> new ArrayList<>()).add(method);
         }
-        for (Map.Entry<String, List<ExecutableElement>> entry : byName.entrySet()) {
-            if (entry.getValue().size() > 1) {
+
+        boolean failed = false;
+        for (List<SourceMethod> list : byName.values()) {
+            if (list.size() > 1) {
                 failed = true;
-                for (ExecutableElement method : entry.getValue()) {
-                    messager.printMessage(Diagnostic.Kind.ERROR,
-                        "@InvokeService " + serviceName + ": overloaded method name '" + entry.getKey()
-                            + "' (service methods must have unique names)", method);
+                for (SourceMethod sourceMethod : list) {
+                    messager().errorSource(
+                        "More then 1 method with same name! Service methods must have unique names. Method: %s",
+                        sourceMethod, sourceMethod.name());
                 }
             }
         }
 
         List<MethodModel> models = new ArrayList<>();
-        for (ExecutableElement method : methods) {
-            MethodModel model = validateMethod(serviceName, method);
+        for (SourceMethod method : methods) {
+            MethodModel model = validateMethod(method);
             if (model == null) {
                 failed = true;
-            } else if (byName.get(method.getSimpleName().toString()).size() == 1) {
+            } else if (byName.get(method.name()).size() == 1) {
                 models.add(model);
             } else {
                 failed = true;
@@ -186,125 +172,89 @@ public class InvokeProcessor extends AbstractProcessor {
             return;
         }
         try {
-            generateClient(serviceType, models);
-        } catch (IOException e) {
-            messager.printMessage(Diagnostic.Kind.ERROR,
-                "@InvokeService " + serviceName + ": failed to generate client: " + e.getMessage(), service);
+            generateClient(service.toType(), models);
+        } catch (Exception e) {
+            messager().errorSource("Failed to generate client", e, service);
         }
     }
 
     @Nullable
-    private MethodModel validateMethod(String serviceName, ExecutableElement method) {
-        Messager messager = processingEnv.getMessager();
-        String label = "@InvokeService " + serviceName + "." + method.getSimpleName();
-        List<? extends VariableElement> params = method.getParameters();
+    private MethodModel validateMethod(SourceMethod method) {
+        List<SourceMethodParameter> params = method.parameters();
         boolean hasArgs = !params.isEmpty();
 
-        TypeMirror argType = null;
-        String argName = null;
-
+        SourceMethodParameter argument = null;
+        SourceRecord argumentType = null;
         if (hasArgs) {
             if (params.size() != 1) {
-                messager.printMessage(Diagnostic.Kind.ERROR,
-                    label + ": service methods must take exactly 1 parameter, found " + params.size(), method);
+                messager().errorSource("service methods must take either 1 or 0 parameters, found " + params.size(),
+                    method);
                 return null;
             }
 
-            argType = params.getFirst().asType();
-            argName = params.getFirst().getSimpleName().toString();
-            TypeElement argElement = asTypeElement(argType);
-            if (argElement == null || argElement.getKind() != ElementKind.RECORD) {
-                messager.printMessage(Diagnostic.Kind.ERROR,
-                    label + ": parameter type " + argType + " is not a record"
-                        + " (service args must be records with a static CODEC field)", method);
+            argument = params.getFirst();
+            if (!(declaration(argument.type()) instanceof SourceRecord record)) {
+                messager().errorSource(
+                    "parameter type %s is not a record (service args must be records with a static CODEC field)",
+                    method, argument.name());
                 return null;
             }
-            if (!hasStructCodec(argElement)) {
-                messager.printMessage(Diagnostic.Kind.ERROR,
-                    label + ": record " + argElement.getQualifiedName()
-                        + " declares no static CODEC field of type " + STRUCT_CODEC
-                        + " (missing CODEC field)", method);
+
+            if (hasNoStructCodec(record)) {
+                messager().errorSource("Record %s doesn't declare a static codec field named CODEC", record, record);
                 return null;
             }
+            argumentType = record;
         }
-        TypeMirror returnType = method.getReturnType();
-        boolean returnsVoid = returnType.getKind() == TypeKind.VOID;
+
+        SourceType returnType = method.returnType();
+        boolean returnsVoid = returnType.isType(CodePrimitiveType.VOID);
         if (!returnsVoid) {
-            TypeElement returnElement = asTypeElement(returnType);
-            if (returnElement == null || returnElement.getKind() != ElementKind.RECORD) {
-                messager.printMessage(Diagnostic.Kind.ERROR,
-                    label + ": return type " + returnType + " is not void or a record"
-                        + " (service results must be void or records with a static CODEC field)", method);
+            if (!(declaration(returnType) instanceof SourceRecord record)) {
+                messager().errorSource(
+                    "Return type %s is not void or a record (service results must be void or records with a static CODEC field)",
+                    method, returnType.toType().simpleName());
                 return null;
             }
-            if (!hasStructCodec(returnElement)) {
-                messager.printMessage(Diagnostic.Kind.ERROR,
-                    label + ": record " + returnElement.getQualifiedName()
-                        + " declares no static CODEC field of type " + STRUCT_CODEC
-                        + " (missing CODEC field)", method);
+
+            if (hasNoStructCodec(record)) {
+                messager().errorSource("Record %s doesn't declare a static codec field named CODEC", record, record);
                 return null;
             }
         }
 
-        CodeClassType argCodeType = hasArgs ? CodeTypes.of(argType.toString()) : null;
-        CodeType returnCodeType = returnsVoid ? CodePrimitiveType.VOID : CodeTypes.of(returnType.toString());
-
-        return new MethodModel(method.getSimpleName().toString(), argCodeType,
-            argName, returnCodeType, returnsVoid, hasArgs);
+        return new MethodModel(
+            method.name(),
+            hasArgs ? argument.name() : null,
+            hasArgs ? argumentType.toType() : null,
+            returnType.toType(),
+            returnsVoid,
+            hasArgs
+        );
     }
 
-    @Nullable
-    private TypeElement asTypeElement(TypeMirror mirror) {
-        Types types = processingEnv.getTypeUtils();
-        try {
-            Element element = types.asElement(mirror);
-            return element instanceof TypeElement ? (TypeElement) element : null;
-        } catch (IllegalArgumentException expected) {
-            return null;
-        }
-    }
-
-    private boolean hasStructCodec(TypeElement recordElement) {
-        Elements elements = processingEnv.getElementUtils();
-        Types types = processingEnv.getTypeUtils();
-        TypeElement structCodec = elements.getTypeElement(STRUCT_CODEC.fullyQualifiedName());
-        if (structCodec == null) {
-            return false;
-        }
-        TypeMirror structErasure = types.erasure(structCodec.asType());
-        for (Element enclosed : recordElement.getEnclosedElements()) {
-            if (enclosed.getKind() != ElementKind.FIELD
-                || !enclosed.getSimpleName().contentEquals("CODEC")
-                || !enclosed.getModifiers().contains(Modifier.STATIC)) {
-                continue;
-            }
-            try {
-                if (types.isSubtype(types.erasure(enclosed.asType()), structErasure)) {
-                    return true;
-                }
-            } catch (IllegalArgumentException expected) {
-                return false;
+    private boolean hasNoStructCodec(SourceRecord record) {
+        for (SourceField field : record.staticFields()) {
+            if (field.name().equals("CODEC") && field.type().isType(STRUCT_CODEC)) {
+                return true;
             }
         }
         return false;
     }
 
-    private void generateClient(TypeElement serviceType, List<MethodModel> methods) throws IOException {
-        Elements elements = processingEnv.getElementUtils();
-        Filer filer = processingEnv.getFiler();
-        String packageName = clientPackageName != null
-            ? clientPackageName
-            : elements.getPackageOf(serviceType).getQualifiedName().toString();
-        String serviceSimpleName = serviceType.getSimpleName().toString();
-        String clientName = serviceSimpleName + clientSuffix;
-        String source = renderClient(packageName, serviceType.getQualifiedName().toString(), clientName, methods);
-        JavaFileObject file = filer.createSourceFile(packageName + "." + clientName, serviceType);
-        try (Writer writer = file.openWriter()) {
-            writer.write(source);
-        }
+    private void generateClient(CodeClassType service, List<MethodModel> methods) throws IOException {
+        CodeGenUtil genUtil = new CodeGenUtil(this);
+
+        CodeClassLike generated = renderClient(
+            clientPackageName,
+            service.fullyQualifiedName(),
+            service.simpleName() + clientSuffix,
+            methods
+        );
+        genUtil.printJavaFile(generated);
     }
 
-    private String renderClient(String pkg, String service, String clientName,
+    private CodeClassLike renderClient(String pkg, String service, String clientName,
         List<MethodModel> methods) {
         CodeClassType type = CodeTypes.of(pkg + "." + clientName);
 
@@ -396,7 +346,7 @@ public class InvokeProcessor extends AbstractProcessor {
             builder.addMethods(methodBuilder);
         }
 
-        return CodeGenUtil.createJavaFile(builder.toClass());
+        return builder.toClass();
     }
 
     private static String serviceSimpleNameOf(String serviceCanonical) {
@@ -404,8 +354,19 @@ public class InvokeProcessor extends AbstractProcessor {
         return dot < 0 ? serviceCanonical : serviceCanonical.substring(dot + 1);
     }
 
-    private record MethodModel(String name, @Nullable CodeClassType argType,
-                               @Nullable String argName, CodeType returnType,
+    private static @Nullable SourceClassLike declaration(SourceType type) {
+        return type instanceof ClassLikeType c ? c.like()
+            : type instanceof SourceClassLike l ? l
+                : null;
+    }
+
+    @Override
+    public ProcessingEnvironment processingEnv() {
+        return processingEnv;
+    }
+
+    private record MethodModel(String name, @Nullable String argName,
+                               @Nullable CodeClassType argType, CodeType returnType,
                                boolean returnsVoid, boolean hasArgs) {
 
     }
