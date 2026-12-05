@@ -9,6 +9,8 @@ import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Objects;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * Blocking JDK HTTP transport for invoke clients. Every call is POST with a JSON body, carries the timeout in
  * X-Invoke-Timeout-Ms, and converts transport faults into InvokeException: timeouts become 504, refused connections and
@@ -62,18 +64,21 @@ public class InvokeHttp {
      * @return status plus body, for the client to interpret
      * @throws InvokeException with code 504 or 503 on transport failure
      */
-    public Response post(String url, String jsonBody) {
+    public Response post(String url, @Nullable String jsonBody) {
         Objects.requireNonNull(url, "url");
-        Objects.requireNonNull(jsonBody, "jsonBody");
-        HttpRequest request = HttpRequest.newBuilder()
+
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
             .uri(URI.create(url))
             .timeout(timeout)
             .header("Content-Type", "application/json")
-            .header("X-Invoke-Timeout-Ms", Long.toString(timeout.toMillis()))
-            .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-            .build();
+            .header("X-Invoke-Timeout-Ms", Long.toString(timeout.toMillis()));
+        if (jsonBody != null) {
+            builder.POST(HttpRequest.BodyPublishers.ofString(jsonBody));
+        } else {
+            builder.POST(HttpRequest.BodyPublishers.noBody());
+        }
         try {
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             return new Response(response.statusCode(), response.body());
         } catch (HttpTimeoutException e) {
             throw new InvokeException(504, "invoke call timed out", e);

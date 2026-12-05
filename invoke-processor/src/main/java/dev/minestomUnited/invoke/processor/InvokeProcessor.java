@@ -198,26 +198,34 @@ public class InvokeProcessor extends AbstractProcessor {
         Messager messager = processingEnv.getMessager();
         String label = "@InvokeService " + serviceName + "." + method.getSimpleName();
         List<? extends VariableElement> params = method.getParameters();
-        if (params.size() != 1) {
-            messager.printMessage(Diagnostic.Kind.ERROR,
-                label + ": service methods must take exactly 1 parameter, found " + params.size(), method);
-            return null;
-        }
-        TypeMirror argType = params.getFirst().asType();
-        String argName = params.getFirst().getSimpleName().toString();
-        TypeElement argElement = asTypeElement(argType);
-        if (argElement == null || argElement.getKind() != ElementKind.RECORD) {
-            messager.printMessage(Diagnostic.Kind.ERROR,
-                label + ": parameter type " + argType + " is not a record"
-                    + " (service args must be records with a static CODEC field)", method);
-            return null;
-        }
-        if (!hasStructCodec(argElement)) {
-            messager.printMessage(Diagnostic.Kind.ERROR,
-                label + ": record " + argElement.getQualifiedName()
-                    + " declares no static CODEC field of type " + STRUCT_CODEC
-                    + " (missing CODEC field)", method);
-            return null;
+        boolean hasArgs = !params.isEmpty();
+
+        TypeMirror argType = null;
+        String argName = null;
+
+        if (hasArgs) {
+            if (params.size() != 1) {
+                messager.printMessage(Diagnostic.Kind.ERROR,
+                    label + ": service methods must take exactly 1 parameter, found " + params.size(), method);
+                return null;
+            }
+
+            argType = params.getFirst().asType();
+            argName = params.getFirst().getSimpleName().toString();
+            TypeElement argElement = asTypeElement(argType);
+            if (argElement == null || argElement.getKind() != ElementKind.RECORD) {
+                messager.printMessage(Diagnostic.Kind.ERROR,
+                    label + ": parameter type " + argType + " is not a record"
+                        + " (service args must be records with a static CODEC field)", method);
+                return null;
+            }
+            if (!hasStructCodec(argElement)) {
+                messager.printMessage(Diagnostic.Kind.ERROR,
+                    label + ": record " + argElement.getQualifiedName()
+                        + " declares no static CODEC field of type " + STRUCT_CODEC
+                        + " (missing CODEC field)", method);
+                return null;
+            }
         }
         TypeMirror returnType = method.getReturnType();
         boolean returnsVoid = returnType.getKind() == TypeKind.VOID;
@@ -238,9 +246,11 @@ public class InvokeProcessor extends AbstractProcessor {
             }
         }
 
-        CodeType type = returnsVoid ? CodePrimitiveType.VOID : CodeTypes.of(returnType.toString());
-        return new MethodModel(method.getSimpleName().toString(), CodeTypes.of(argType.toString()),
-            argName, type, returnsVoid);
+        CodeClassType argCodeType = hasArgs ? CodeTypes.of(argType.toString()) : null;
+        CodeType returnCodeType = returnsVoid ? CodePrimitiveType.VOID : CodeTypes.of(returnType.toString());
+
+        return new MethodModel(method.getSimpleName().toString(), argCodeType,
+            argName, returnCodeType, returnsVoid, hasArgs);
     }
 
     @Nullable
@@ -342,25 +352,48 @@ public class InvokeProcessor extends AbstractProcessor {
         for (MethodModel method : methods) {
             String path = "/" + serviceSimpleNameOf(service) + "/" + method.name;
 
-            CodeExpression argCodec = method.argType.chainField("CODEC");
+            CodeExpression argCodec;
+            if (method.hasArgs) {
+                assert method.argType != null;
+                argCodec = method.argType.chainField("CODEC");
+            } else {
+                argCodec = null;
+            }
             CodeExpression returnCodec = method.returnType.chainField("CODEC");
 
-            ConvertToStatement callMethod = method.returnsVoid ?
-                thisExpr().chainField("client").chainMethod("call", variable("path"), argCodec, variable("args")) :
-                returnStmt(thisExpr().chainField("client")
-                    .chainMethod("call", variable("path"), argCodec, variable("args"), returnCodec));
+            MethodBuilder methodBuilder = new MethodBuilder(method.name)
+                .addAnnotations(JavaTypes.OVERRIDE)
+                .addModifiers(Modifiers.PUBLIC)
+                .setReturnType(method.returnType);
 
-            builder.addMethods(
-                new MethodBuilder(method.name)
-                    .addAnnotations(JavaTypes.OVERRIDE)
-                    .addModifiers(Modifiers.PUBLIC)
-                    .setReturnType(method.returnType)
-                    .addParameter(method.argType, method.argName)
-                    .setCode(
-                        variableDeclaration(JavaTypes.STRING, "path", string(path)),
-                        callMethod
-                    )
+            ConvertToStatement callMethod;
+            if (method.hasArgs) {
+                if (method.returnsVoid) {
+                    callMethod = thisExpr().chainField("client")
+                        .chainMethod("call", variable("path"), argCodec, variable("args"));
+                } else {
+                    callMethod = returnStmt(thisExpr().chainField("client")
+                        .chainMethod("call", variable("path"), argCodec, variable("args"), returnCodec));
+                }
+
+                assert method.argName != null;
+                methodBuilder.addParameter(method.argType, method.argName);
+            } else {
+                if (method.returnsVoid) {
+                    callMethod = thisExpr().chainField("client")
+                        .chainMethod("call", variable("path"));
+                } else {
+                    callMethod = returnStmt(thisExpr().chainField("client")
+                        .chainMethod("call", variable("path"), returnCodec));
+                }
+            }
+
+            methodBuilder.setCode(
+                variableDeclaration(JavaTypes.STRING, "path", string(path)),
+                callMethod
             );
+
+            builder.addMethods(methodBuilder);
         }
 
         return CodeGenUtil.createJavaFile(builder.toClass());
@@ -371,8 +404,9 @@ public class InvokeProcessor extends AbstractProcessor {
         return dot < 0 ? serviceCanonical : serviceCanonical.substring(dot + 1);
     }
 
-    private record MethodModel(String name, CodeClassType argType, String argName, CodeType returnType,
-                               boolean returnsVoid) {
+    private record MethodModel(String name, @Nullable CodeClassType argType,
+                               @Nullable String argName, CodeType returnType,
+                               boolean returnsVoid, boolean hasArgs) {
 
     }
 }

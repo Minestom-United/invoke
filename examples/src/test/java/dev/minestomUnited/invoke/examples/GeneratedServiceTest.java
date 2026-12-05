@@ -22,5 +22,7 @@ class GeneratedServiceTest {
         assertEquals("{\"name\":\"Ada\"}", http.lastBody);
 
         client.forget(new GeneratedService.GreetArgs("Ada"));
+
+        client.forgetWithoutArgs();
     }
 }

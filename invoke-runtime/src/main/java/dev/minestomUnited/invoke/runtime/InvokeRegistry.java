@@ -44,9 +44,11 @@ public final class InvokeRegistry {
     private record Entry(
         Object impl,
         Method method,
-        StructCodec<Record> argCodec,
+        @Nullable StructCodec<Record> argCodec,
         @Nullable StructCodec<Record> resultCodec,
-        boolean returnsVoid) {
+        boolean returnsVoid,
+        boolean hasArgs
+    ) {
 
     }
 
@@ -81,13 +83,17 @@ public final class InvokeRegistry {
                 byName.put(method.getName(), method);
             }
             for (Method method : byName.values()) {
+                boolean hasArgs = method.getParameterCount() == 1;
                 validateMethod(service, method);
+                StructCodec<Record> argCodec = hasArgs ? argCodec(method.getParameterTypes()[0]) : null;
                 Entry entry = new Entry(
                     impl,
                     method,
-                    argCodec(method.getParameterTypes()[0]),
+                    argCodec,
                     resultCodec(method),
-                    method.getReturnType() == void.class);
+                    method.getReturnType() == void.class,
+                    hasArgs
+                );
                 String key = routeKey(service.getSimpleName(), method.getName());
                 if (pending.containsKey(key)) {
                     throw new IllegalArgumentException("duplicate route: " + key);
@@ -108,29 +114,33 @@ public final class InvokeRegistry {
      * @param bodyJson the flat args object, no envelope wrapper
      * @return status plus the full envelope body
      */
-    public DispatchResult dispatch(String service, String method, String bodyJson) {
+    public DispatchResult dispatch(String service, String method, @Nullable String bodyJson) {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(method, "method");
-        Objects.requireNonNull(bodyJson, "bodyJson");
+
         Entry entry = routes.get(routeKey(service, method));
         if (entry == null) {
             return error(404, "unknown method: " + service + "/" + method);
         }
-        Record args;
-        try {
-            JsonElement element = JsonParser.parseString(bodyJson);
-            Result<Record> decoded = entry.argCodec().decode(Transcoder.JSON, element);
-            if (decoded instanceof Result.Ok<Record>(Record value)) {
-                args = value;
-            } else {
+        Record args = null;
+        if (bodyJson != null) {
+            try {
+                JsonElement element = JsonParser.parseString(bodyJson);
+                assert entry.argCodec() != null;
+                Result<Record> decoded = entry.argCodec().decode(Transcoder.JSON, element);
+                if (decoded instanceof Result.Ok<Record>(Record value)) {
+                    args = value;
+                } else {
+                    return error(400, "bad args shape");
+                }
+            } catch (Exception e) {
                 return error(400, "bad args shape");
             }
-        } catch (Exception e) {
-            return error(400, "bad args shape");
         }
         Object returned;
         try {
-            returned = entry.method().invoke(entry.impl(), args);
+            returned = bodyJson == null ? entry.method.invoke(entry.impl) :
+                entry.method().invoke(entry.impl(), args);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
             if (cause instanceof InvokeException invoke) {
@@ -164,11 +174,11 @@ public final class InvokeRegistry {
 
     private static void validateMethod(Class<?> service, Method method) {
         String where = service.getSimpleName() + "/" + method.getName();
-        if (method.getParameterCount() != 1) {
+        if (method.getParameterCount() != 1 && method.getParameterCount() != 0) {
             throw new IllegalArgumentException(
-                "method must take exactly one argument: " + where);
+                "method must take exactly one or no argument: " + where);
         }
-        if (!method.getParameterTypes()[0].isRecord()) {
+        if (method.getParameterCount() == 1 && !method.getParameterTypes()[0].isRecord()) {
             throw new IllegalArgumentException(
                 "method argument must be a record: " + where);
         }

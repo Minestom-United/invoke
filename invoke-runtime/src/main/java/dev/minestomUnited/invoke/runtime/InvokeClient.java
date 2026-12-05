@@ -5,6 +5,7 @@ import java.util.Objects;
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes.Envelope;
 import dev.minestomUnited.invoke.runtime.InvokeHttp.Response;
 import net.minestom.server.codec.StructCodec;
+import org.jetbrains.annotations.Nullable;
 
 public record InvokeClient(String baseUrl, InvokeHttp http) {
 
@@ -17,7 +18,11 @@ public record InvokeClient(String baseUrl, InvokeHttp http) {
         return baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
-    public <A extends Record, R extends Record> R call(String path, StructCodec<A> argCodec, A args,
+    public <R extends Record> R call(String path, StructCodec<R> resultCodec) {
+        return call(path, null, null, resultCodec);
+    }
+
+    public <A extends Record, R extends Record> R call(String path, @Nullable StructCodec<A> argCodec, @Nullable A args,
         StructCodec<R> resultCodec) {
         SharedResponse response = callShared(path, argCodec, args);
         Envelope envelope = response.envelope();
@@ -33,13 +38,23 @@ public record InvokeClient(String baseUrl, InvokeHttp http) {
         }
     }
 
-    public <A extends Record> void call(String path, StructCodec<A> argCodec, A args) {
+    public void call(String path) {
+        call(path, null, null);
+    }
+
+    public <A extends Record> void call(String path, @Nullable StructCodec<A> argCodec, @Nullable A args) {
         callShared(path, argCodec, args);
     }
 
-    public <A extends Record> SharedResponse callShared(String path, StructCodec<A> argCodec, A args) {
-        String body = InvokeEnvelopes.encodeRecord(argCodec, args);
-        Response response = http().post(baseUrl() + path, body);
+    public <A extends Record> SharedResponse callShared(String path, @Nullable StructCodec<A> argCodec,
+        @Nullable A args) {
+        Response response;
+        if (argCodec != null && args != null) {
+            String body = InvokeEnvelopes.encodeRecord(argCodec, args);
+            response = http().post(baseUrl() + path, body);
+        } else {
+            response = http.post(baseUrl + path, null);
+        }
         Envelope envelope = InvokeEnvelopes.decode(response.body());
         if (envelope instanceof Envelope.Error(int code, String message)) throw new InvokeException(code, message);
         return new SharedResponse(response, envelope);

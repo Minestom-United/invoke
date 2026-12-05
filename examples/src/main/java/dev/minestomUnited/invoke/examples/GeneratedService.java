@@ -25,6 +25,8 @@ public interface GeneratedService {
 
     void forget(GreetArgs args);
 
+    void forgetWithoutArgs();
+
     class Example implements GeneratedService {
 
         @Override
@@ -34,6 +36,11 @@ public interface GeneratedService {
 
         @Override
         public void forget(GreetArgs args) {
+        }
+
+        @Override
+        public void forgetWithoutArgs() {
+            System.out.println("Hello!");
         }
     }
 }

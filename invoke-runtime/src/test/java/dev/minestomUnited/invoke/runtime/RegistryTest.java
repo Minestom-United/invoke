@@ -4,7 +4,6 @@ import dev.minestomUnited.invoke.runtime.Fixtures.MissingCodecService;
 import dev.minestomUnited.invoke.runtime.Fixtures.NonRecordArgService;
 import dev.minestomUnited.invoke.runtime.Fixtures.NonRecordReturnService;
 import dev.minestomUnited.invoke.runtime.Fixtures.TwoArgService;
-import dev.minestomUnited.invoke.runtime.Fixtures.ZeroArgService;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -136,13 +135,6 @@ class RegistryTest {
                 }
             }));
         assertTrue(thrown.getMessage().contains("overloaded"));
-    }
-
-    @Test
-    void zeroArgMethodsAreRejected() {
-        InvokeRegistry registry = new InvokeRegistry();
-        assertThrows(IllegalArgumentException.class,
-            () -> registry.register((ZeroArgService) () -> null));
     }
 
     @Test

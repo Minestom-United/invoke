@@ -5,6 +5,7 @@ import java.time.Duration;
 
 import dev.minestomUnited.invoke.runtime.InvokeHttp;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnknownNullability;
 
 final class LoopbackHttp extends InvokeHttp {
@@ -21,7 +22,7 @@ final class LoopbackHttp extends InvokeHttp {
     }
 
     @Override
-    public Response post(String url, String jsonBody) {
+    public Response post(String url, @Nullable String jsonBody) {
         lastUrl = url;
         lastBody = jsonBody;
         int slash = url.lastIndexOf('/');
