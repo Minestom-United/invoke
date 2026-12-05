@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VoidServiceTest {
+
     @Test
     void voidCallPostsFlatArgsAndReturnsNullResult() {
         InvokeRegistry registry = new InvokeRegistry();
@@ -22,7 +23,7 @@ class VoidServiceTest {
         assertEquals("http://localhost:8080/VoidService/ping", http.lastUrl);
         assertEquals("{\"id\":\"p1\"}", http.lastBody);
         InvokeRegistry.DispatchResult raw =
-                registry.dispatch("VoidService", "ping", "{\"id\":\"p1\"}");
+            registry.dispatch("VoidService", "ping", "{\"id\":\"p1\"}");
         assertEquals(200, raw.status());
         assertEquals("{\"result\":null}", raw.body());
     }

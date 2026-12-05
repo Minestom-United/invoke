@@ -7,6 +7,7 @@ import java.lang.reflect.Proxy;
 import java.util.Objects;
 
 import net.minestom.server.codec.StructCodec;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Builds runtime clients for service interfaces. The returned proxy encodes the single record argument with its static
@@ -59,17 +60,18 @@ public final class InvokeClientFactory {
         return service.cast(proxy);
     }
 
+    @Nullable
     private static Object invoke(
         Class<?> service, String root, InvokeHttp http, Object self, Method method, Object[] args) {
         if (method.getDeclaringClass() == Object.class) {
             return switch (method.getName()) {
                 case "toString" -> "InvokeClient(" + service.getSimpleName() + "@" + root + ")";
                 case "hashCode" -> System.identityHashCode(self);
-                case "equals" -> self == (args != null && args.length == 1 ? args[0] : null);
+                case "equals" -> self == (args.length == 1 ? args[0] : null);
                 default -> throw new InvokeException(500, "unsupported Object method: " + method.getName());
             };
         }
-        if (args == null || args.length != 1 || !(args[0] instanceof Record arg)) {
+        if (args.length != 1 || !(args[0] instanceof Record arg)) {
             throw new InvokeException(400, "client methods take exactly one record argument");
         }
         StructCodec<?> argCodec = loadCodec(arg.getClass());

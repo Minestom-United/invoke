@@ -6,16 +6,19 @@ import net.minestom.server.codec.StructCodec;
 
 @InvokeService
 public interface GeneratedService {
+
     record GreetArgs(String name) {
+
         public static final StructCodec<GreetArgs> CODEC = StructCodec.struct(
-                "name", Codec.STRING, GreetArgs::name,
-                GreetArgs::new);
+            "name", Codec.STRING, GreetArgs::name,
+            GreetArgs::new);
     }
 
     record Greeting(String message) {
+
         public static final StructCodec<Greeting> CODEC = StructCodec.struct(
-                "message", Codec.STRING, Greeting::message,
-                Greeting::new);
+            "message", Codec.STRING, Greeting::message,
+            Greeting::new);
     }
 
     Greeting greet(GreetArgs args);
@@ -23,6 +26,7 @@ public interface GeneratedService {
     void forget(GreetArgs args);
 
     class Example implements GeneratedService {
+
         @Override
         public Greeting greet(GreetArgs args) {
             return new Greeting("hello, " + args.name());

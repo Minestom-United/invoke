@@ -57,8 +57,8 @@ rule for vectors 5–6.
 
 - `static <S> S create(Class<S> service, String baseUrl)` (+ overload taking
   an `InvokeHttp` for tests). One method per interface method, same signature.
-- Throws `InvokeException(code, message)` on error envelope / transport failure
-  (transport failures map to 503). Never returns null for non-void.
+- Throws `InvokeException(code, message)` on error envelope / transport failure (transport failures map to 503). Never
+  returns null for non-void.
 - Thread-safe and sharable: the proxy holds no per-call state.
 
 ## Server contract (generated + runtime)

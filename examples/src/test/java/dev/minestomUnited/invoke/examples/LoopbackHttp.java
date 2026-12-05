@@ -1,13 +1,18 @@
 package dev.minestomUnited.invoke.examples;
 
-import dev.minestomUnited.invoke.runtime.InvokeHttp;
-import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import java.net.http.HttpClient;
 import java.time.Duration;
 
+import dev.minestomUnited.invoke.runtime.InvokeHttp;
+import dev.minestomUnited.invoke.runtime.InvokeRegistry;
+import org.jetbrains.annotations.UnknownNullability;
+
 final class LoopbackHttp extends InvokeHttp {
+
     private final InvokeRegistry registry;
+    @UnknownNullability
     String lastUrl;
+    @UnknownNullability
     String lastBody;
 
     LoopbackHttp(InvokeRegistry registry) {

@@ -1,15 +1,17 @@
 package dev.minestomUnited.invoke.examples;
 
+import java.util.Map;
+
 import dev.minestomUnited.invoke.runtime.InvokeClientFactory;
 import dev.minestomUnited.invoke.runtime.InvokeException;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class LookupServiceTest {
+
     static LookupService lobby() {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new LookupService.Example(Map.of("a", "alpha")));
@@ -20,7 +22,7 @@ class LookupServiceTest {
     @Test
     void hitReturnsItem() {
         assertEquals(new LookupService.ItemResult("a", "alpha"),
-                lobby().lookup(new LookupService.KeyArgs("a")));
+            lobby().lookup(new LookupService.KeyArgs("a")));
     }
 
     @Test
@@ -28,7 +30,7 @@ class LookupServiceTest {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new LookupService.Example(Map.of()));
         InvokeRegistry.DispatchResult out =
-                registry.dispatch("LookupService", "lookup", "{\"id\":\"missing\"}");
+            registry.dispatch("LookupService", "lookup", "{\"id\":\"missing\"}");
         assertEquals(404, out.status());
         assertEquals("{\"error\":{\"code\":404,\"message\":\"item not found: missing\"}}", out.body());
     }
@@ -36,7 +38,7 @@ class LookupServiceTest {
     @Test
     void clientSeesTheSameCode() {
         InvokeException thrown = assertThrows(InvokeException.class,
-                () -> lobby().lookup(new LookupService.KeyArgs("missing")));
+            () -> lobby().lookup(new LookupService.KeyArgs("missing")));
         assertEquals(404, thrown.code());
         assertEquals("item not found: missing", thrown.getMessage());
     }

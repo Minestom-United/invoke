@@ -91,14 +91,14 @@ try {
 }
 ```
 
-| Code | Retry? |
-|---|---|
-| 400 bad args shape | No, the caller is wrong |
-| 404 unknown method / missing item | No |
-| 422 state conflict from the impl | Sometimes, after the state changes |
-| 500 internal error / malformed envelope | No, unless you know the server was fixed |
-| 503 transport failure | Yes, with backoff |
-| 504 timeout | Yes, but the call may have run server-side |
+| Code                                    | Retry?                                     |
+|-----------------------------------------|--------------------------------------------|
+| 400 bad args shape                      | No, the caller is wrong                    |
+| 404 unknown method / missing item       | No                                         |
+| 422 state conflict from the impl        | Sometimes, after the state changes         |
+| 500 internal error / malformed envelope | No, unless you know the server was fixed   |
+| 503 transport failure                   | Yes, with backoff                          |
+| 504 timeout                             | Yes, but the call may have run server-side |
 
 The full catalog, with when-each-fires, is in [errors.md](errors.md).
 
@@ -118,6 +118,7 @@ Subclass the transport and route straight into the registry.
 
 ```java
 final class LoopbackHttp extends InvokeHttp {
+
     private final InvokeRegistry registry;
     String lastUrl;
     String lastBody;

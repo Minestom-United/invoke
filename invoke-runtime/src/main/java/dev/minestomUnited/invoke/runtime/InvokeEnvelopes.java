@@ -11,26 +11,28 @@ import net.minestom.server.codec.Transcoder;
 import java.util.Objects;
 
 /**
- * Envelope helpers shared by the registry and the client factory. Success bodies
- * look like {"result":{...}} (or {"result":null} for void), failures like
- * {"error":{"code":N,"message":"..."}}. Record payloads always go through the
+ * Envelope helpers shared by the registry and the client factory. Success bodies look like {"result":{...}} (or
+ * {"result":null} for void), failures like {"error":{"code":N,"message":"..."}}. Record payloads always go through the
  * record's static CODEC, never through ad-hoc JSON code.
  */
 public final class InvokeEnvelopes {
+
     private InvokeEnvelopes() {
     }
 
     /**
-     * A parsed envelope: either the result payload as raw JSON text, or a code
-     * plus message. Clients throw on Error and decode the payload on Result.
+     * A parsed envelope: either the result payload as raw JSON text, or a code plus message. Clients throw on Error and
+     * decode the payload on Result.
      */
     public sealed interface Envelope permits Envelope.Result, Envelope.Error {
+
         /**
          * Success half of an envelope.
          *
          * @param payloadJson the raw JSON under "result", "null" for void methods
          */
         record Result(String payloadJson) implements Envelope {
+
             public Result {
                 Objects.requireNonNull(payloadJson, "payloadJson");
             }
@@ -39,10 +41,11 @@ public final class InvokeEnvelopes {
         /**
          * Failure half of an envelope.
          *
-         * @param code HTTP-style status code from the server
+         * @param code    HTTP-style status code from the server
          * @param message human-readable detail, safe to show the caller
          */
         record Error(int code, String message) implements Envelope {
+
             public Error {
                 Objects.requireNonNull(message, "message");
             }
@@ -74,7 +77,7 @@ public final class InvokeEnvelopes {
     /**
      * Builds an error envelope body from a code and message.
      *
-     * @param code HTTP-style status code
+     * @param code    HTTP-style status code
      * @param message human-readable detail, JSON-escaped by the encoder
      * @return the full envelope body {"error":{"code":N,"message":"..."}}
      */
@@ -89,9 +92,8 @@ public final class InvokeEnvelopes {
     }
 
     /**
-     * Parses an envelope body. A missing "result" and "error" (or a code/message
-     * of the wrong shape) throws InvokeException(500): a malformed envelope is a
-     * server bug, never a client one.
+     * Parses an envelope body. A missing "result" and "error" (or a code/message of the wrong shape) throws
+     * InvokeException(500): a malformed envelope is a server bug, never a client one.
      *
      * @param bodyJson the raw response body
      * @return the parsed Result or Error
@@ -115,8 +117,8 @@ public final class InvokeEnvelopes {
         if (object.has("error")) {
             JsonElement error = object.get("error");
             if (error instanceof JsonObject errorObject
-                    && errorObject.has("code")
-                    && errorObject.has("message")) {
+                && errorObject.has("code")
+                && errorObject.has("message")) {
                 try {
                     int code = errorObject.get("code").getAsInt();
                     String message = errorObject.get("message").getAsString();
@@ -131,13 +133,12 @@ public final class InvokeEnvelopes {
     }
 
     /**
-     * Encodes a record to its flat JSON object via its CODEC. Throws
-     * InvokeException(500) when the codec reports a failure, since a well-formed
-     * record should always encode.
+     * Encodes a record to its flat JSON object via its CODEC. Throws InvokeException(500) when the codec reports a
+     * failure, since a well-formed record should always encode.
      *
      * @param codec the record's static CODEC, e.g. ReviewArgs.CODEC
      * @param value the record to encode
-     * @param <T> the record type
+     * @param <T>   the record type
      * @return the flat JSON object, no envelope wrapper
      * @throws InvokeException with code 500 on encode failure
      */
@@ -152,14 +153,13 @@ public final class InvokeEnvelopes {
     }
 
     /**
-     * Decodes a flat JSON object into a record via its CODEC. Throws
-     * InvokeException(400): undecodable args mean the caller sent the wrong
-     * shape. Note an explicit JSON null for an optional field fails here, only a
-     * missing key decodes to null.
+     * Decodes a flat JSON object into a record via its CODEC. Throws InvokeException(400): undecodable args mean the
+     * caller sent the wrong shape. Note an explicit JSON null for an optional field fails here, only a missing key
+     * decodes to null.
      *
      * @param codec the record's static CODEC, e.g. ReviewArgs.CODEC
-     * @param json the flat JSON object
-     * @param <T> the record type
+     * @param json  the flat JSON object
+     * @param <T>   the record type
      * @return the decoded record
      * @throws InvokeException with code 400 on bad shape
      */
@@ -184,9 +184,10 @@ public final class InvokeEnvelopes {
     }
 
     record ErrorBody(int code, String message) {
+
         static final StructCodec<ErrorBody> CODEC = StructCodec.struct(
-                "code", Codec.INT, ErrorBody::code,
-                "message", Codec.STRING, ErrorBody::message,
-                ErrorBody::new);
+            "code", Codec.INT, ErrorBody::code,
+            "message", Codec.STRING, ErrorBody::message,
+            ErrorBody::new);
     }
 }

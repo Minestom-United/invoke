@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class NullableServiceTest {
+
     static NullableService lobby() {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new NullableService.Example());
@@ -19,21 +20,21 @@ class NullableServiceTest {
     @Test
     void nullEncodesToDroppedKey() {
         assertEquals("{\"id\":\"x\"}",
-                InvokeEnvelopes.encodeRecord(
-                        NullableService.NoteArgs.CODEC, new NullableService.NoteArgs("x", null)));
+            InvokeEnvelopes.encodeRecord(
+                NullableService.NoteArgs.CODEC, new NullableService.NoteArgs("x", null)));
     }
 
     @Test
     void absentKeyDecodesToNull() {
         NullableService.NoteArgs decoded =
-                InvokeEnvelopes.decodeRecord(NullableService.NoteArgs.CODEC, "{\"id\":\"x\"}");
+            InvokeEnvelopes.decodeRecord(NullableService.NoteArgs.CODEC, "{\"id\":\"x\"}");
         assertEquals(new NullableService.NoteArgs("x", null), decoded);
     }
 
     @Test
     void explicitNullDecodesLikeAbsentKey() {
         NullableService.NoteArgs decoded = InvokeEnvelopes.decodeRecord(
-                NullableService.NoteArgs.CODEC, "{\"id\":\"x\",\"maybe\":null}");
+            NullableService.NoteArgs.CODEC, "{\"id\":\"x\",\"maybe\":null}");
         assertEquals(new NullableService.NoteArgs("x", null), decoded);
     }
 
@@ -55,7 +56,7 @@ class NullableServiceTest {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new NullableService.Example());
         InvokeRegistry.DispatchResult out =
-                registry.dispatch("NullableService", "save", "{\"id\":\"x\",\"maybe\":null}");
+            registry.dispatch("NullableService", "save", "{\"id\":\"x\",\"maybe\":null}");
         assertEquals(200, out.status());
         assertEquals("{\"result\":{\"id\":\"x\"}}", out.body());
     }

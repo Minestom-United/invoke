@@ -11,6 +11,7 @@ import java.util.Set;
 import dev.minestomUnited.invoke.InvokeService;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.Filer;
+import javax.annotation.processing.Generated;
 import javax.annotation.processing.Messager;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -30,6 +31,31 @@ import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
+import net.strokkur.jap.code.CodeGenUtil;
+import net.strokkur.jap.code.annotations.CodeAnnotation;
+import net.strokkur.jap.code.classmodel.CodeClass;
+import net.strokkur.jap.code.classmodel.CodeField;
+import net.strokkur.jap.code.classmodel.builder.ClassBuilder;
+import net.strokkur.jap.code.classmodel.builder.MethodBuilder;
+import net.strokkur.jap.code.convert.ConvertToStatement;
+import net.strokkur.jap.code.expression.CodeExpression;
+import net.strokkur.jap.code.type.CodeClassType;
+import net.strokkur.jap.code.type.CodePrimitiveType;
+import net.strokkur.jap.code.type.CodeType;
+import net.strokkur.jap.code.type.CodeTypes;
+import net.strokkur.jap.code.type.preset.JavaTypes;
+import net.strokkur.jap.code.util.Modifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnknownNullability;
+
+import static net.strokkur.jap.code.expression.Expressions.ctorInvocation;
+import static net.strokkur.jap.code.expression.Expressions.methodInvocation;
+import static net.strokkur.jap.code.expression.Expressions.string;
+import static net.strokkur.jap.code.expression.Expressions.thisExpr;
+import static net.strokkur.jap.code.expression.Expressions.variable;
+import static net.strokkur.jap.code.statement.Statements.returnStmt;
+import static net.strokkur.jap.code.statement.Statements.variableDeclaration;
 
 /**
  * Java annotation processor that turns @InvokeService interfaces into typed HTTP clients. Each method keeps its exact
@@ -50,18 +76,19 @@ import javax.tools.JavaFileObject;
 @SupportedSourceVersion(SourceVersion.RELEASE_25)
 public class InvokeProcessor extends AbstractProcessor {
 
-    static final String SERVICE_ANNOTATION = "dev.minestomUnited.invoke.InvokeService";
-    static final String RUNTIME_SERVICE_ANNOTATION = "dev.minestomUnited.invoke.runtime.InvokeService";
-    static final String STRUCT_CODEC = "net.minestom.server.codec.StructCodec";
-    static final String INVOKE_HTTP = "dev.minestomUnited.invoke.runtime.InvokeHttp";
-    static final String INVOKE_EXCEPTION = "dev.minestomUnited.invoke.runtime.InvokeException";
-    static final String INVOKE_ENVELOPES = "dev.minestomUnited.invoke.runtime.InvokeEnvelopes";
+    public static final String SERVICE_ANNOTATION = "dev.minestomUnited.invoke.InvokeService";
+    public static final String RUNTIME_SERVICE_ANNOTATION = "dev.minestomUnited.invoke.runtime.InvokeService";
+    private static final CodeClassType STRUCT_CODEC = CodeTypes.of("net.minestom.server.codec.StructCodec");
+    private static final CodeClassType INVOKE_HTTP = CodeTypes.of("dev.minestomUnited.invoke.runtime.InvokeHttp");
+    private static final CodeClassType INVOKE_CLIENT = CodeTypes.of(
+        "dev.minestomUnited.invoke.runtime.InvokeClient");
 
     static final String OPTION_PACKAGE_NAME = "invoke.packageName";
     static final String OPTION_CLIENT_SUFFIX = "invoke.clientSuffix";
     static final String DEFAULT_CLIENT_SUFFIX = "Client";
-
+    @UnknownNullability
     private String clientPackageName;
+    @UnknownNullability
     private String clientSuffix;
 
     @Override
@@ -166,6 +193,7 @@ public class InvokeProcessor extends AbstractProcessor {
         }
     }
 
+    @Nullable
     private MethodModel validateMethod(String serviceName, ExecutableElement method) {
         Messager messager = processingEnv.getMessager();
         String label = "@InvokeService " + serviceName + "." + method.getSimpleName();
@@ -209,10 +237,13 @@ public class InvokeProcessor extends AbstractProcessor {
                 return null;
             }
         }
-        return new MethodModel(method.getSimpleName().toString(), argType.toString(), argName,
-            returnType.toString(), returnsVoid);
+
+        CodeType type = returnsVoid ? CodePrimitiveType.VOID : CodeTypes.of(returnType.toString());
+        return new MethodModel(method.getSimpleName().toString(), CodeTypes.of(argType.toString()),
+            argName, type, returnsVoid);
     }
 
+    @Nullable
     private TypeElement asTypeElement(TypeMirror mirror) {
         Types types = processingEnv.getTypeUtils();
         try {
@@ -226,7 +257,7 @@ public class InvokeProcessor extends AbstractProcessor {
     private boolean hasStructCodec(TypeElement recordElement) {
         Elements elements = processingEnv.getElementUtils();
         Types types = processingEnv.getTypeUtils();
-        TypeElement structCodec = elements.getTypeElement(STRUCT_CODEC);
+        TypeElement structCodec = elements.getTypeElement(STRUCT_CODEC.fullyQualifiedName());
         if (structCodec == null) {
             return false;
         }
@@ -263,70 +294,76 @@ public class InvokeProcessor extends AbstractProcessor {
         }
     }
 
-    private String renderClient(String packageName, String serviceCanonical, String clientName,
+    private String renderClient(String pkg, String service, String clientName,
         List<MethodModel> methods) {
-        StringBuilder out = new StringBuilder();
-        out.append("package ").append(packageName).append(";\n\n");
-        out.append("public final class ").append(clientName).append(" implements ").append(serviceCanonical)
-            .append(" {\n");
-        out.append("    private final String baseUrl;\n");
-        out.append("    private final ").append(INVOKE_HTTP).append(" http;\n\n");
-        out.append("    public ").append(clientName).append("(String baseUrl) {\n");
-        out.append("        this(baseUrl, new ").append(INVOKE_HTTP).append("());\n");
-        out.append("    }\n\n");
-        out.append("    public ").append(clientName).append("(String baseUrl, ").append(INVOKE_HTTP)
-            .append(" http) {\n");
-        out.append(
-            "        this.baseUrl = stripTrailingSlash(java.util.Objects.requireNonNull(baseUrl, \"baseUrl\"));\n");
-        out.append("        this.http = java.util.Objects.requireNonNull(http, \"http\");\n");
-        out.append("    }\n\n");
-        out.append("    public static ").append(clientName).append(" create(String baseUrl) {\n");
-        out.append("        return new ").append(clientName).append("(baseUrl);\n");
-        out.append("    }\n\n");
-        out.append("    public static ").append(clientName).append(" create(String baseUrl, ").append(INVOKE_HTTP)
-            .append(" http) {\n");
-        out.append("        return new ").append(clientName).append("(baseUrl, http);\n");
-        out.append("    }\n");
+        CodeClassType type = CodeTypes.of(pkg + "." + clientName);
+
+        ClassBuilder builder = CodeClass.builder(type)
+            .addModifiers(Modifiers.PUBLIC, Modifiers.FINAL)
+            .implementsInterfaces(CodeTypes.of(service))
+            .addAnnotations(
+                CodeAnnotation.of(CodeTypes.of(SuppressWarnings.class), string("all")),
+                CodeAnnotation.of(CodeTypes.of(Generated.class), string("invoke")),
+                CodeAnnotation.of(CodeTypes.of(NotNullByDefault.class))
+            )
+            .addFields(
+                CodeField.builder(INVOKE_CLIENT, "client").addModifiers(Modifiers.PRIVATE, Modifiers.FINAL)
+            )
+            .addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .setCodeBlock(
+                        methodInvocation("this", variable("baseUrl"),
+                            ctorInvocation(INVOKE_HTTP))
+                    )
+            )
+            .addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(INVOKE_HTTP, "http")
+                    .setCodeBlock(
+                        thisExpr().chainField("client")
+                            .assign(INVOKE_CLIENT.ctor(variable("baseUrl"), variable("http")))
+                    )
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .setReturnType(type)
+                    .setCode(returnStmt(ctorInvocation(type).addParameters(variable("baseUrl"))))
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(INVOKE_HTTP, "http")
+                    .setReturnType(type)
+                    .setCode(returnStmt(ctorInvocation(type).addParameters(variable("baseUrl"), variable("http"))))
+            );
         for (MethodModel method : methods) {
-            out.append("\n    @Override\n");
-            out.append("    public ").append(method.returnType).append(" ").append(method.name)
-                .append("(").append(method.argType).append(" ").append(method.argName).append(") {\n");
-            out.append("        String path = \"/").append(serviceSimpleNameOf(serviceCanonical))
-                .append("/").append(method.name).append("\";\n");
-            out.append("        String requestBody = ").append(INVOKE_ENVELOPES).append(".encodeRecord(")
-                .append(method.argType).append(".CODEC, ").append(method.argName).append(");\n");
-            out.append("        ").append(INVOKE_HTTP)
-                .append(".Response response = this.http.post(this.baseUrl + path, requestBody);\n");
-            out.append("        ").append(INVOKE_ENVELOPES).append(".Envelope envelope = ")
-                .append(INVOKE_ENVELOPES).append(".decode(response.body());\n");
-            out.append("        if (envelope instanceof ").append(INVOKE_ENVELOPES)
-                .append(".Envelope.Error error) {\n");
-            out.append("            throw new ").append(INVOKE_EXCEPTION).append("(error.code(), error.message());\n");
-            out.append("        }\n");
-            if (method.returnsVoid) {
-                out.append("        return;\n");
-            } else {
-                out.append("        String payload = ((").append(INVOKE_ENVELOPES)
-                    .append(".Envelope.Result) envelope).payloadJson();\n");
-                out.append("        if (payload == null || \"null\".equals(payload)) {\n");
-                out.append("            throw new ").append(INVOKE_EXCEPTION)
-                    .append("(500, \"invoke: null result for \" + path);\n");
-                out.append("        }\n");
-                out.append("        try {\n");
-                out.append("            return ").append(INVOKE_ENVELOPES).append(".decodeRecord(")
-                    .append(method.returnType).append(".CODEC, payload);\n");
-                out.append("        } catch (").append(INVOKE_EXCEPTION).append(" e) {\n");
-                out.append("            throw new ").append(INVOKE_EXCEPTION)
-                    .append("(500, \"invoke: failed to decode result for \" + path);\n");
-                out.append("        }\n");
-            }
-            out.append("    }\n");
+            String path = "/" + serviceSimpleNameOf(service) + "/" + method.name;
+
+            CodeExpression argCodec = method.argType.chainField("CODEC");
+            CodeExpression returnCodec = method.returnType.chainField("CODEC");
+
+            ConvertToStatement callMethod = method.returnsVoid ?
+                thisExpr().chainField("client").chainMethod("call", variable("path"), argCodec, variable("args")) :
+                returnStmt(thisExpr().chainField("client")
+                    .chainMethod("call", variable("path"), argCodec, variable("args"), returnCodec));
+
+            builder.addMethods(
+                new MethodBuilder(method.name)
+                    .addAnnotations(JavaTypes.OVERRIDE)
+                    .addModifiers(Modifiers.PUBLIC)
+                    .setReturnType(method.returnType)
+                    .addParameter(method.argType, method.argName)
+                    .setCode(
+                        variableDeclaration(JavaTypes.STRING, "path", string(path)),
+                        callMethod
+                    )
+            );
         }
-        out.append("\n    private static String stripTrailingSlash(String baseUrl) {\n");
-        out.append("        return baseUrl.endsWith(\"/\") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;\n");
-        out.append("    }\n");
-        out.append("}\n");
-        return out.toString();
+
+        return CodeGenUtil.createJavaFile(builder.toClass());
     }
 
     private static String serviceSimpleNameOf(String serviceCanonical) {
@@ -334,7 +371,8 @@ public class InvokeProcessor extends AbstractProcessor {
         return dot < 0 ? serviceCanonical : serviceCanonical.substring(dot + 1);
     }
 
-    private record MethodModel(String name, String argType, String argName, String returnType, boolean returnsVoid) {
+    private record MethodModel(String name, CodeClassType argType, String argName, CodeType returnType,
+                               boolean returnsVoid) {
 
     }
 }

@@ -7,22 +7,27 @@ No builders, no hand-built requests, no `JsonObject` in your code.
 ```java
 @InvokeService
 public interface ReviewService {
-  record ResolveArgs(String reviewId, String personId) {
-    public static final StructCodec<ResolveArgs> CODEC = StructCodec.struct(
-      "reviewId", Codec.STRING, ResolveArgs::reviewId,
-      "personId", Codec.STRING, ResolveArgs::personId, ResolveArgs::new);
-  }
-  record ResolveResult(String status) {
-    public static final StructCodec<ResolveResult> CODEC = StructCodec.struct(
-      "status", Codec.STRING, ResolveResult::status, ResolveResult::new);
-  }
-  ResolveResult resolveReview(ResolveArgs args);
+
+    record ResolveArgs(String reviewId, String personId) {
+
+        public static final StructCodec<ResolveArgs> CODEC = StructCodec.struct(
+            "reviewId", Codec.STRING, ResolveArgs::reviewId,
+            "personId", Codec.STRING, ResolveArgs::personId, ResolveArgs::new);
+    }
+
+    record ResolveResult(String status) {
+
+        public static final StructCodec<ResolveResult> CODEC = StructCodec.struct(
+            "status", Codec.STRING, ResolveResult::status, ResolveResult::new);
+    }
+
+    ResolveResult resolveReview(ResolveArgs args);
 }
 
 InvokeRegistry registry = new InvokeRegistry();
 registry.register(new ReviewServiceImpl());
 ReviewService client =
-  InvokeClientFactory.create(ReviewService.class, "http://localhost:8080");
+    InvokeClientFactory.create(ReviewService.class, "http://localhost:8080");
 ResolveResult out = client.resolveReview(new ResolveArgs("rv_abc", "p_80af"));
 ```
 
@@ -55,12 +60,12 @@ Absent key and explicit null mean the same thing everywhere. In practice:
 
 ## Modules
 
-| Module | What it holds |
-|---|---|
-| `invoke-runtime` | Java core: `InvokeRegistry`, `InvokeClientFactory`, envelopes, transport, `InvokeException`, and the canonical `@InvokeService` |
-| `invoke-processor` | Java annotation processor: generates `ServiceNameClient` for `@InvokeService` interfaces |
-| `invoke-gradle-plugin` | The `dev.minestomUnited.invoke` plugin: wires the processor, forwards `packageName` and `clientSuffix` |
-| `examples` | One service per file per shape (void, nested, lists/maps, nullable, numbers, errors, multi-method), each a passing test |
+| Module                 | What it holds                                                                                                                   |
+|------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| `invoke-runtime`       | Java core: `InvokeRegistry`, `InvokeClientFactory`, envelopes, transport, `InvokeException`, and the canonical `@InvokeService` |
+| `invoke-processor`     | Java annotation processor: generates `ServiceNameClient` for `@InvokeService` interfaces                                        |
+| `invoke-gradle-plugin` | The `dev.minestomUnited.invoke` plugin: wires the processor, forwards `packageName` and `clientSuffix`                          |
+| `examples`             | One service per file per shape (void, nested, lists/maps, nullable, numbers, errors, multi-method), each a passing test         |
 
 ## Requirements
 
@@ -79,8 +84,10 @@ so anything older fails before your code even loads. The build enforces
 ## Docs
 
 - [Getting started](docs/getting-started.md): install, first service in five minutes, running the examples.
-- [Authoring services](docs/authoring-services.md): the one-argument rule, the CODEC field, void, nesting, collections, nullables, error codes, build-time rejections.
-- [Client guide](docs/client-guide.md): factory versus generated clients, timeouts, error codes and retryability, sharing, testing without a server.
+- [Authoring services](docs/authoring-services.md): the one-argument rule, the CODEC field, void, nesting, collections,
+  nullables, error codes, build-time rejections.
+- [Client guide](docs/client-guide.md): factory versus generated clients, timeouts, error codes and retryability,
+  sharing, testing without a server.
 - [Server guide](docs/server-guide.md): registry, paths, validation, the 500 no-leak rule.
 - [Errors](docs/errors.md): the code catalog, wire shapes, explicit nulls.
 - [Cookbook](docs/cookbook.md): one section per service in `examples/`, with the code and the lesson.

@@ -1,5 +1,11 @@
 package dev.minestomUnited.invoke.runtime;
 
+import dev.minestomUnited.invoke.runtime.Fixtures.MissingCodecService;
+import dev.minestomUnited.invoke.runtime.Fixtures.NonRecordArgService;
+import dev.minestomUnited.invoke.runtime.Fixtures.NonRecordReturnService;
+import dev.minestomUnited.invoke.runtime.Fixtures.TwoArgService;
+import dev.minestomUnited.invoke.runtime.Fixtures.ZeroArgService;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RegistryTest {
+
     static class Reviews implements Fixtures.ReviewService {
+
         @Override
         public Fixtures.ReviewResult resolveReview(Fixtures.ReviewArgs args) {
             if (args.reviewId().equals("rv_missing")) {
@@ -34,7 +42,7 @@ class RegistryTest {
     @Test
     void successDispatchIs200WithResultEnvelope() {
         InvokeRegistry.DispatchResult out = registry().dispatch(
-                "ReviewService", "resolveReview", "{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}");
+            "ReviewService", "resolveReview", "{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}");
         assertEquals(200, out.status());
         assertEquals("{\"result\":{\"status\":\"ok:p_80af\"}}", out.body());
     }
@@ -42,7 +50,7 @@ class RegistryTest {
     @Test
     void voidDispatchIs200WithNullResult() {
         InvokeRegistry.DispatchResult out = registry().dispatch(
-                "ReviewService", "pingReview", "{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}");
+            "ReviewService", "pingReview", "{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}");
         assertEquals(200, out.status());
         assertEquals("{\"result\":null}", out.body());
     }
@@ -50,7 +58,7 @@ class RegistryTest {
     @Test
     void invokeExceptionPassesCodeThrough() {
         InvokeRegistry.DispatchResult out = registry().dispatch(
-                "ReviewService", "resolveReview", "{\"reviewId\":\"rv_missing\",\"personId\":\"p_80af\"}");
+            "ReviewService", "resolveReview", "{\"reviewId\":\"rv_missing\",\"personId\":\"p_80af\"}");
         assertEquals(404, out.status());
         assertEquals("{\"error\":{\"code\":404,\"message\":\"review not found\"}}", out.body());
     }
@@ -58,7 +66,7 @@ class RegistryTest {
     @Test
     void unexpectedExceptionMapsTo500WithoutLeak() {
         InvokeRegistry.DispatchResult out = registry().dispatch(
-                "ReviewService", "resolveReview", "{\"reviewId\":\"rv_boom\",\"personId\":\"p_80af\"}");
+            "ReviewService", "resolveReview", "{\"reviewId\":\"rv_boom\",\"personId\":\"p_80af\"}");
         assertEquals(500, out.status());
         assertEquals("{\"error\":{\"code\":500,\"message\":\"internal error\"}}", out.body());
         assertFalse(out.body().contains("db connection pool"));
@@ -67,7 +75,7 @@ class RegistryTest {
     @Test
     void unknownMethodMapsTo404() {
         InvokeRegistry.DispatchResult out =
-                registry().dispatch("ReviewService", "nope", "{}");
+            registry().dispatch("ReviewService", "nope", "{}");
         assertEquals(404, out.status());
         InvokeEnvelopes.Envelope decoded = InvokeEnvelopes.decode(out.body());
         assertTrue(decoded instanceof InvokeEnvelopes.Envelope.Error error && error.code() == 404);
@@ -82,15 +90,15 @@ class RegistryTest {
     @Test
     void badArgsShapeMapsTo400() {
         String[] bad = {"{}", "{\"reviewId\":\"rv_abc\"}", "{\"reviewId\":[\"rv_abc\"],\"personId\":\"p_80af\"}",
-                "{\"reviewId\":{\"id\":\"rv_abc\"},\"personId\":\"p_80af\"}",
-                "not json", "[1,2]", "null"};
+            "{\"reviewId\":{\"id\":\"rv_abc\"},\"personId\":\"p_80af\"}",
+            "not json", "[1,2]", "null"};
         for (String body : bad) {
             InvokeRegistry.DispatchResult out =
-                    registry().dispatch("ReviewService", "resolveReview", body);
+                registry().dispatch("ReviewService", "resolveReview", body);
             assertEquals(400, out.status(), "body: " + body);
             InvokeEnvelopes.Envelope decoded = InvokeEnvelopes.decode(out.body());
             assertTrue(decoded instanceof InvokeEnvelopes.Envelope.Error error && error.code() == 400,
-                    "body: " + body);
+                "body: " + body);
         }
     }
 
@@ -99,7 +107,7 @@ class RegistryTest {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new Fixtures.ReviewService() {
             @Override
-            public Fixtures.ReviewResult resolveReview(Fixtures.ReviewArgs args) {
+            public Fixtures.@Nullable ReviewResult resolveReview(Fixtures.ReviewArgs args) {
                 return null;
             }
 
@@ -108,7 +116,7 @@ class RegistryTest {
             }
         });
         InvokeRegistry.DispatchResult out = registry.dispatch(
-                "ReviewService", "resolveReview", "{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}");
+            "ReviewService", "resolveReview", "{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}");
         assertEquals(500, out.status());
     }
 
@@ -116,17 +124,17 @@ class RegistryTest {
     void overloadedMethodsAreRejected() {
         InvokeRegistry registry = new InvokeRegistry();
         IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
-                () -> registry.register(new Fixtures.OverloadedService() {
-                    @Override
-                    public Fixtures.ReviewResult go(Fixtures.ReviewArgs args) {
-                        return null;
-                    }
+            () -> registry.register(new Fixtures.OverloadedService() {
+                @Override
+                public Fixtures.@Nullable ReviewResult go(Fixtures.ReviewArgs args) {
+                    return null;
+                }
 
-                    @Override
-                    public Fixtures.ReviewResult go(Fixtures.SampleArgs args) {
-                        return null;
-                    }
-                }));
+                @Override
+                public Fixtures.@Nullable ReviewResult go(Fixtures.SampleArgs args) {
+                    return null;
+                }
+            }));
         assertTrue(thrown.getMessage().contains("overloaded"));
     }
 
@@ -134,60 +142,35 @@ class RegistryTest {
     void zeroArgMethodsAreRejected() {
         InvokeRegistry registry = new InvokeRegistry();
         assertThrows(IllegalArgumentException.class,
-                () -> registry.register(new Fixtures.ZeroArgService() {
-                    @Override
-                    public Fixtures.ReviewResult go() {
-                        return null;
-                    }
-                }));
+            () -> registry.register((ZeroArgService) () -> null));
     }
 
     @Test
     void twoArgMethodsAreRejected() {
         InvokeRegistry registry = new InvokeRegistry();
         assertThrows(IllegalArgumentException.class,
-                () -> registry.register(new Fixtures.TwoArgService() {
-                    @Override
-                    public Fixtures.ReviewResult go(Fixtures.ReviewArgs a, Fixtures.ReviewArgs b) {
-                        return null;
-                    }
-                }));
+            () -> registry.register((TwoArgService) (_, _) -> null));
     }
 
     @Test
     void nonRecordArgsAreRejected() {
         InvokeRegistry registry = new InvokeRegistry();
         assertThrows(IllegalArgumentException.class,
-                () -> registry.register(new Fixtures.NonRecordArgService() {
-                    @Override
-                    public Fixtures.ReviewResult go(String raw) {
-                        return null;
-                    }
-                }));
+            () -> registry.register((NonRecordArgService) _ -> null));
     }
 
     @Test
     void nonRecordReturnsAreRejected() {
         InvokeRegistry registry = new InvokeRegistry();
         assertThrows(IllegalArgumentException.class,
-                () -> registry.register(new Fixtures.NonRecordReturnService() {
-                    @Override
-                    public String go(Fixtures.ReviewArgs args) {
-                        return null;
-                    }
-                }));
+            () -> registry.register((NonRecordReturnService) _ -> null));
     }
 
     @Test
     void missingCodecIsRejected() {
         InvokeRegistry registry = new InvokeRegistry();
         IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
-                () -> registry.register(new Fixtures.MissingCodecService() {
-                    @Override
-                    public Fixtures.ReviewResult go(Fixtures.NoCodecArgs args) {
-                        return null;
-                    }
-                }));
+            () -> registry.register((MissingCodecService) _ -> null));
         assertTrue(thrown.getMessage().contains("CODEC"));
     }
 }

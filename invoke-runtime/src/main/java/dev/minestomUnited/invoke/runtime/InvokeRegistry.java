@@ -17,6 +17,7 @@ import com.google.gson.JsonParser;
 import net.minestom.server.codec.Result;
 import net.minestom.server.codec.StructCodec;
 import net.minestom.server.codec.Transcoder;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * In-process service registry and dispatcher. register() reflects over the impl's interfaces and exposes each method at
@@ -44,7 +45,7 @@ public final class InvokeRegistry {
         Object impl,
         Method method,
         StructCodec<Record> argCodec,
-        StructCodec<Record> resultCodec,
+        @Nullable StructCodec<Record> resultCodec,
         boolean returnsVoid) {
 
     }
@@ -145,6 +146,7 @@ public final class InvokeRegistry {
         if (returned == null) {
             return error(500, "internal error");
         }
+        assert entry.resultCodec() != null;
         Result<JsonElement> encoded = entry.resultCodec().encode(Transcoder.JSON, (Record) returned);
         if (encoded instanceof Result.Ok<JsonElement>(JsonElement value)) {
             return new DispatchResult(200, InvokeEnvelopes.encodeResult(value.toString()));
@@ -182,6 +184,7 @@ public final class InvokeRegistry {
         return (StructCodec<Record>) loadCodec(argType, "argument");
     }
 
+    @Nullable
     private static StructCodec<Record> resultCodec(Method method) {
         if (method.getReturnType() == void.class) {
             return null;
@@ -217,7 +220,7 @@ public final class InvokeRegistry {
         }
     }
 
-    private static void collectInterfaces(Class<?> type, Set<Class<?>> into) {
+    private static void collectInterfaces(@Nullable Class<?> type, Set<Class<?>> into) {
         if (type == null || type == Object.class) {
             return;
         }

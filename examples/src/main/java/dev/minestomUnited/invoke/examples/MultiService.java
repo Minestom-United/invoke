@@ -2,39 +2,46 @@ package dev.minestomUnited.invoke.examples;
 
 import java.util.HashMap;
 import java.util.Map;
+
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 
 public interface MultiService {
+
     record GetArgs(String key) {
+
         public static final StructCodec<GetArgs> CODEC = StructCodec.struct(
-                "key", Codec.STRING, GetArgs::key,
-                GetArgs::new);
+            "key", Codec.STRING, GetArgs::key,
+            GetArgs::new);
     }
 
     record GetResult(String value) {
+
         public static final StructCodec<GetResult> CODEC = StructCodec.struct(
-                "value", Codec.STRING, GetResult::value,
-                GetResult::new);
+            "value", Codec.STRING, GetResult::value,
+            GetResult::new);
     }
 
     record PutArgs(String key, String value) {
+
         public static final StructCodec<PutArgs> CODEC = StructCodec.struct(
-                "key", Codec.STRING, PutArgs::key,
-                "value", Codec.STRING, PutArgs::value,
-                PutArgs::new);
+            "key", Codec.STRING, PutArgs::key,
+            "value", Codec.STRING, PutArgs::value,
+            PutArgs::new);
     }
 
     record PutResult(boolean replaced) {
+
         public static final StructCodec<PutResult> CODEC = StructCodec.struct(
-                "replaced", Codec.BOOLEAN, PutResult::replaced,
-                PutResult::new);
+            "replaced", Codec.BOOLEAN, PutResult::replaced,
+            PutResult::new);
     }
 
     record ClearArgs(String prefix) {
+
         public static final StructCodec<ClearArgs> CODEC = StructCodec.struct(
-                "prefix", Codec.STRING, ClearArgs::prefix,
-                ClearArgs::new);
+            "prefix", Codec.STRING, ClearArgs::prefix,
+            ClearArgs::new);
     }
 
     GetResult get(GetArgs args);
@@ -44,6 +51,7 @@ public interface MultiService {
     void clear(ClearArgs args);
 
     class Example implements MultiService {
+
         private final Map<String, String> store = new HashMap<>();
 
         @Override

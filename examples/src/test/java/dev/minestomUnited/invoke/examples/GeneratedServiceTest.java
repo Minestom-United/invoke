@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class GeneratedServiceTest {
+
     @Test
     void generatedClientCallsAnnotatedService() {
         InvokeRegistry registry = new InvokeRegistry();
@@ -16,7 +17,7 @@ class GeneratedServiceTest {
         GeneratedServiceClient client = new GeneratedServiceClient("http://localhost:8080", http);
 
         assertEquals(new GeneratedService.Greeting("hello, Ada"),
-                client.greet(new GeneratedService.GreetArgs("Ada")));
+            client.greet(new GeneratedService.GreetArgs("Ada")));
         assertEquals("/GeneratedService/greet", http.lastUrl.substring(http.lastUrl.indexOf('/', 7)));
         assertEquals("{\"name\":\"Ada\"}", http.lastBody);
 

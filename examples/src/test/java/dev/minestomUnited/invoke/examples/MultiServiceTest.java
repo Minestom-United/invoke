@@ -9,13 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MultiServiceTest {
+
     @Test
     void threeMethodsShareOneServiceAndOneClient() {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new MultiService.Example());
         LoopbackHttp http = new LoopbackHttp(registry);
         MultiService client =
-                InvokeClientFactory.create(MultiService.class, "http://localhost:8080", http);
+            InvokeClientFactory.create(MultiService.class, "http://localhost:8080", http);
 
         assertFalse(client.put(new MultiService.PutArgs("k", "v")).replaced());
         assertEquals(new MultiService.GetResult("v"), client.get(new MultiService.GetArgs("k")));

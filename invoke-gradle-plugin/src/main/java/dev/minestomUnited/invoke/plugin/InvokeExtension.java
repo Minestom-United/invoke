@@ -10,8 +10,7 @@ import org.gradle.api.provider.Property;
 public abstract class InvokeExtension {
 
     /**
-     * REQUIRED
-     * Package for generated clients, e.g. "com.example.shop".
+     * REQUIRED Package for generated clients, e.g. "com.example.shop".
      */
     public abstract Property<String> getPackageName();
 

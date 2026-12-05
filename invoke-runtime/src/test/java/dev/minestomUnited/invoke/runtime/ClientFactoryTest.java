@@ -1,5 +1,6 @@
 package dev.minestomUnited.invoke.runtime;
 
+import org.jetbrains.annotations.UnknownNullability;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -23,9 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientFactoryTest {
+
     static class CapturingHttp extends InvokeHttp {
+
+        @UnknownNullability
         String lastUrl;
+        @UnknownNullability
         String lastBody;
+        @UnknownNullability
         Response next;
 
         CapturingHttp() {
@@ -41,6 +47,7 @@ class ClientFactoryTest {
     }
 
     static class ThrowingHttp extends InvokeHttp {
+
         final RuntimeException failure;
 
         ThrowingHttp(RuntimeException failure) {
@@ -59,9 +66,9 @@ class ClientFactoryTest {
         CapturingHttp http = new CapturingHttp();
         http.next = new InvokeHttp.Response(200, "{\"result\":{\"status\":\"ok:p_80af\"}}");
         Fixtures.ReviewService client =
-                InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080", http);
+            InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080", http);
         Fixtures.ReviewResult out =
-                client.resolveReview(new Fixtures.ReviewArgs("rv_abc", "p_80af"));
+            client.resolveReview(new Fixtures.ReviewArgs("rv_abc", "p_80af"));
         assertEquals(new Fixtures.ReviewResult("ok:p_80af"), out);
         assertEquals("http://localhost:8080/ReviewService/resolveReview", http.lastUrl);
         assertEquals("{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}", http.lastBody);
@@ -71,11 +78,11 @@ class ClientFactoryTest {
     void proxyThrowsInvokeExceptionOnErrorEnvelope() {
         CapturingHttp http = new CapturingHttp();
         http.next = new InvokeHttp.Response(404,
-                "{\"error\":{\"code\":404,\"message\":\"review not found\"}}");
+            "{\"error\":{\"code\":404,\"message\":\"review not found\"}}");
         Fixtures.ReviewService client =
-                InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080", http);
+            InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080", http);
         InvokeException thrown = assertThrows(InvokeException.class,
-                () -> client.resolveReview(new Fixtures.ReviewArgs("rv_missing", "p_80af")));
+            () -> client.resolveReview(new Fixtures.ReviewArgs("rv_missing", "p_80af")));
         assertEquals(404, thrown.code());
         assertEquals("review not found", thrown.getMessage());
     }
@@ -85,7 +92,7 @@ class ClientFactoryTest {
         CapturingHttp http = new CapturingHttp();
         http.next = new InvokeHttp.Response(200, "{\"result\":null}");
         Fixtures.ReviewService client =
-                InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080/", http);
+            InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080/", http);
         client.pingReview(new Fixtures.ReviewArgs("rv_abc", "p_80af"));
         assertEquals("http://localhost:8080/ReviewService/pingReview", http.lastUrl);
     }
@@ -93,10 +100,10 @@ class ClientFactoryTest {
     @Test
     void proxyPropagatesTransportFailures() {
         Fixtures.ReviewService client = InvokeClientFactory.create(
-                Fixtures.ReviewService.class, "http://localhost:8080",
-                new ThrowingHttp(new InvokeException(503, "invoke transport failure: down")));
+            Fixtures.ReviewService.class, "http://localhost:8080",
+            new ThrowingHttp(new InvokeException(503, "invoke transport failure: down")));
         InvokeException thrown = assertThrows(InvokeException.class,
-                () -> client.resolveReview(new Fixtures.ReviewArgs("rv_abc", "p_80af")));
+            () -> client.resolveReview(new Fixtures.ReviewArgs("rv_abc", "p_80af")));
         assertEquals(503, thrown.code());
     }
 
@@ -105,27 +112,27 @@ class ClientFactoryTest {
         CapturingHttp http = new CapturingHttp();
         http.next = new InvokeHttp.Response(200, "{\"result\":null}");
         Fixtures.ReviewService client =
-                InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080", http);
+            InvokeClientFactory.create(Fixtures.ReviewService.class, "http://localhost:8080", http);
         InvokeException thrown = assertThrows(InvokeException.class,
-                () -> client.resolveReview(new Fixtures.ReviewArgs("rv_abc", "p_80af")));
+            () -> client.resolveReview(new Fixtures.ReviewArgs("rv_abc", "p_80af")));
         assertEquals(500, thrown.code());
     }
 
     @Test
     void httpTimeoutMapsTo504() {
         InvokeHttp http = new InvokeHttp(failingClient(new HttpTimeoutException("timed out")),
-                Duration.ofMillis(50));
+            Duration.ofMillis(50));
         InvokeException thrown = assertThrows(InvokeException.class,
-                () -> http.post("http://localhost:8080/Svc/m", "{}"));
+            () -> http.post("http://localhost:8080/Svc/m", "{}"));
         assertEquals(504, thrown.code());
     }
 
     @Test
     void httpIoFailureMapsTo503() {
         InvokeHttp http = new InvokeHttp(failingClient(new IOException("connection refused")),
-                Duration.ofSeconds(1));
+            Duration.ofSeconds(1));
         InvokeException thrown = assertThrows(InvokeException.class,
-                () -> http.post("http://localhost:8080/Svc/m", "{}"));
+            () -> http.post("http://localhost:8080/Svc/m", "{}"));
         assertEquals(503, thrown.code());
         assertTrue(thrown.getMessage().contains("connection refused"));
     }
@@ -133,22 +140,21 @@ class ClientFactoryTest {
     private static HttpClient failingClient(IOException failure) {
         return new HttpClient() {
             @Override
-            @SuppressWarnings("unchecked")
             public <T> HttpResponse<T> send(HttpRequest request,
-                    HttpResponse.BodyHandler<T> responseBodyHandler) throws IOException {
+                HttpResponse.BodyHandler<T> responseBodyHandler) throws IOException {
                 throw failure;
             }
 
             @Override
             public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request,
-                    HttpResponse.BodyHandler<T> responseBodyHandler) {
+                HttpResponse.BodyHandler<T> responseBodyHandler) {
                 return CompletableFuture.failedFuture(failure);
             }
 
             @Override
             public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request,
-                    HttpResponse.BodyHandler<T> responseBodyHandler,
-                    HttpResponse.PushPromiseHandler<T> pushPromiseHandler) {
+                HttpResponse.BodyHandler<T> responseBodyHandler,
+                HttpResponse.PushPromiseHandler<T> pushPromiseHandler) {
                 return CompletableFuture.failedFuture(failure);
             }
 

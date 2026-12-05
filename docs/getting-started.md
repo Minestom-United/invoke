@@ -84,6 +84,7 @@ import java.util.Map;
 
 // inside interface LookupService, as in examples/LookupService.java:
 class Example implements LookupService {
+
     private final Map<String, String> items;
 
     public Example(Map<String, String> items) {
@@ -166,19 +167,29 @@ dispatch result:
 ```java
 InvokeRegistry registry = new InvokeRegistry();
 VoidService.Example impl = new VoidService.Example();
-registry.register(impl);
+registry.
+
+register(impl);
+
 LoopbackHttp http = new LoopbackHttp(registry);
 VoidService client = InvokeClientFactory.create(VoidService.class, "http://localhost:8080", http);
 
-client.ping(new VoidService.PingArgs("p1"));
+client.
+
+ping(new VoidService.PingArgs("p1"));
 
 assertTrue(impl.seen("p1"));
-assertEquals("http://localhost:8080/VoidService/ping", http.lastUrl);
-assertEquals("{\"id\":\"p1\"}", http.lastBody);
+
+assertEquals("http://localhost:8080/VoidService/ping",http.lastUrl);
+
+assertEquals("{\"id\":\"p1\"}",http.lastBody);
+
 InvokeRegistry.DispatchResult raw =
-        registry.dispatch("VoidService", "ping", "{\"id\":\"p1\"}");
-assertEquals(200, raw.status());
-assertEquals("{\"result\":null}", raw.body());
+    registry.dispatch("VoidService", "ping", "{\"id\":\"p1\"}");
+
+assertEquals(200,raw.status());
+
+assertEquals("{\"result\":null}",raw.body());
 ```
 
 `LoopbackHttp` is a test transport in `examples/` that routes client

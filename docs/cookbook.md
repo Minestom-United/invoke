@@ -65,8 +65,8 @@ public void ping(PingArgs args) {
 ```
 
 Lesson: void means `{"result":null}` and nothing to decode. The test
-asserts the side effect (`impl.seen("p1")`), the exact request bytes
-(`{"id":"p1"}`), and the raw dispatch (200, `{"result":null}`).
+asserts the side effect (`impl.seen("p1")`), the exact request bytes (`{"id":"p1"}`), and the raw dispatch (200,
+`{"result":null}`).
 Handing that same `{"result":null}` to a non-void call is a 500 at the
 client, and an impl returning null from a non-void method is a 500 at
 the server. Never return null to mean empty.
@@ -92,8 +92,7 @@ null — absent and null are the same thing, so
 `{"result":{"id":"x"}}`. Because encode drops nulls, a null cannot
 survive a decode-then-re-encode pass; that is what keeps a
 null-carrying payload a decode-equivalence vector rather than a
-byte-identical one. The echo impl is one line
-(`return new NoteResult(args.id(), args.maybe())`) and null round-trips
+byte-identical one. The echo impl is one line (`return new NoteResult(args.id(), args.maybe())`) and null round-trips
 in both directions.
 
 ## Nested: compose codecs by referencing them
