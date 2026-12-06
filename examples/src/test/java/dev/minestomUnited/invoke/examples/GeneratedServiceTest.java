@@ -24,5 +24,7 @@ class GeneratedServiceTest {
         client.forget(new GeneratedService.GreetArgs("Ada"));
 
         client.forgetWithoutArgs();
+
+        client.forget("Ada");
     }
 }

@@ -23,10 +23,12 @@ import net.strokkur.jap.code.annotations.CodeAnnotation;
 import net.strokkur.jap.code.classmodel.CodeClass;
 import net.strokkur.jap.code.classmodel.CodeClassLike;
 import net.strokkur.jap.code.classmodel.CodeField;
+import net.strokkur.jap.code.classmodel.CodeParameterDefinition;
 import net.strokkur.jap.code.classmodel.builder.ClassBuilder;
 import net.strokkur.jap.code.classmodel.builder.MethodBuilder;
 import net.strokkur.jap.code.convert.ConvertToStatement;
 import net.strokkur.jap.code.expression.CodeExpression;
+import net.strokkur.jap.code.expression.builder.ConstructorInvocationBuilder;
 import net.strokkur.jap.code.type.CodeClassType;
 import net.strokkur.jap.code.type.CodePrimitiveType;
 import net.strokkur.jap.code.type.CodeType;
@@ -41,6 +43,7 @@ import net.strokkur.jap.source.classmodel.SourceInterface;
 import net.strokkur.jap.source.classmodel.SourceMethod;
 import net.strokkur.jap.source.classmodel.SourceMethodParameter;
 import net.strokkur.jap.source.classmodel.SourceRecord;
+import net.strokkur.jap.source.classmodel.SourceRecordComponent;
 import net.strokkur.jap.source.type.ClassLikeType;
 import net.strokkur.jap.source.type.SourceType;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -226,7 +229,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         return new MethodModel(
             method.name(),
             hasArgs ? argument.name() : null,
-            hasArgs ? argumentType.toType() : null,
+            hasArgs ? argumentType : null,
             returnType.toType(),
             returnsVoid,
             hasArgs
@@ -344,6 +347,31 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             );
 
             builder.addMethods(methodBuilder);
+
+            if (method.hasArgs) {
+                List<CodeParameterDefinition> parameters = new ArrayList<>();
+                ConstructorInvocationBuilder constructorBuilder = ctorInvocation(method.argType);
+
+                for (SourceRecordComponent field : method.argType.components()) {
+                    CodeParameterDefinition parameter = CodeParameterDefinition.of(field.type(), field.name());
+                    parameters.add(parameter);
+                    constructorBuilder.addParameters(variable(field.name()));
+                }
+
+                MethodBuilder convenienceMethodBuilder =
+                    new MethodBuilder(method.name)
+                        .addModifiers(Modifiers.PUBLIC)
+                        .setReturnType(method.returnType)
+                        .addParameters(parameters.toArray(CodeParameterDefinition[]::new));
+
+                if (method.returnsVoid) {
+                    convenienceMethodBuilder.setCode(methodInvocation(method.name, constructorBuilder));
+                } else {
+                    convenienceMethodBuilder.setCode(returnStmt(methodInvocation(method.name, constructorBuilder)));
+
+                }
+                builder.addMethods(convenienceMethodBuilder);
+            }
         }
 
         return builder.toClass();
@@ -366,7 +394,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
     }
 
     private record MethodModel(String name, @Nullable String argName,
-                               @Nullable CodeClassType argType, CodeType returnType,
+                               @Nullable SourceRecord argType, CodeType returnType,
                                boolean returnsVoid, boolean hasArgs) {
 
     }
