@@ -2,7 +2,6 @@ plugins {
     id("java-gradle-plugin")
     id("net.kyori.blossom") version "2.2.0"
     id("com.gradle.plugin-publish") version "2.2.1"
-    id("com.gradleup.shadow") version "9.6.1"
 }
 
 group = "dev.minestom-united"
@@ -16,16 +15,6 @@ java {
 
 repositories {
     mavenCentral()
-    maven("https://eldonexus.de/repository/maven-public/")
-}
-
-dependencies {
-    implementation("net.strokkur.japutil:code-gen:0.1.4")
-}
-
-tasks.shadowJar {
-    archiveClassifier = ""
-    relocate("net.strokkur.japutil", "dev.minestomunited.invoke.plugin.shaded.japutil")
 }
 
 sourceSets {

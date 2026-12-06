@@ -7,13 +7,6 @@ pluginManagement {
     }
 }
 
-dependencyResolutionManagement {
-    repositories {
-        mavenCentral()
-        maven("https://eldonexus.de/repository/maven-public/")
-    }
-}
-
 rootProject.name = "invoke"
 
 include(
