@@ -87,9 +87,7 @@ jobs:
         if: needs.build.outputs.status == 'snapshot'
         run: >
           ./gradlew
-          publishAllPublicationsToMinestomUnitedRepositoryRepository
           publishAllPublicationsToMavenCentralRepository
-          :invoke-gradle-plugin:publishPluginMavenPublicationToMinestomUnitedRepositoryRepository
         #We don't publish plugin snapshots to the Gradle Plugin Portal since they only accept releases
         env:
           REPO_USERNAME: ${{ secrets.REPO_USERNAME }}
@@ -103,9 +101,7 @@ jobs:
         if: needs.build.outputs.status == 'release' && steps.existing.outputs.exists == 'false'
         run: >
           ./gradlew
-          publishAllPublicationsToMinestomUnitedRepositoryRepository
           publishAllPublicationsToMavenCentralRepository
-          :invoke-gradle-plugin:publishPluginMavenPublicationToMinestomUnitedRepositoryRepository
           :invoke-gradle-plugin:publishPlugins
         env:
           REPO_USERNAME: ${{ secrets.REPO_USERNAME }}
