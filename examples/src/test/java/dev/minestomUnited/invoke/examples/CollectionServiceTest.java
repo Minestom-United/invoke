@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import dev.minestomUnited.invoke.runtime.InvokeClientFactory;
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.junit.jupiter.api.Test;
@@ -13,11 +12,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class CollectionServiceTest {
 
-    static CollectionService lobby() {
+    static CollectionServiceClient lobby() {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new CollectionService.Example());
         LoopbackHttp http = new LoopbackHttp(registry);
-        return InvokeClientFactory.create(CollectionService.class, "http://localhost:8080", http);
+        return CollectionServiceClient.create("http://localhost:8080", http);
     }
 
     @Test

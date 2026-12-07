@@ -1,5 +1,6 @@
 package dev.minestomUnited.invoke.runtime;
 
+import dev.minestomUnited.invoke.InvokeService;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +53,7 @@ final class Fixtures {
             CallArgs::new);
     }
 
+    @InvokeService
     interface ReviewService {
 
         @Nullable
@@ -60,6 +62,7 @@ final class Fixtures {
         void pingReview(ReviewArgs args);
     }
 
+    @InvokeService
     interface OverloadedService {
 
         @Nullable
@@ -69,24 +72,28 @@ final class Fixtures {
         ReviewResult go(SampleArgs args);
     }
 
+    @InvokeService
     interface ZeroArgService {
 
         @Nullable
         ReviewResult go();
     }
 
+    @InvokeService
     interface TwoArgService {
 
         @Nullable
         ReviewResult go(ReviewArgs a, ReviewArgs b);
     }
 
+    @InvokeService
     interface NonRecordArgService {
 
         @Nullable
         ReviewResult go(String raw);
     }
 
+    @InvokeService
     interface NonRecordReturnService {
 
         @Nullable
@@ -97,6 +104,7 @@ final class Fixtures {
 
     }
 
+    @InvokeService
     interface MissingCodecService {
 
         @Nullable

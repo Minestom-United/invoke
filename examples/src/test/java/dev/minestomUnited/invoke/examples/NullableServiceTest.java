@@ -1,6 +1,5 @@
 package dev.minestomUnited.invoke.examples;
 
-import dev.minestomUnited.invoke.runtime.InvokeClientFactory;
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.junit.jupiter.api.Test;
@@ -10,11 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class NullableServiceTest {
 
-    static NullableService lobby() {
+    static NullableServiceClient lobby() {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new NullableService.Example());
         LoopbackHttp http = new LoopbackHttp(registry);
-        return InvokeClientFactory.create(NullableService.class, "http://localhost:8080", http);
+        return NullableServiceClient.create("http://localhost:8080", http);
     }
 
     @Test

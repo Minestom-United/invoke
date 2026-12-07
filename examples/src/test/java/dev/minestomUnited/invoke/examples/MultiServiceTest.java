@@ -1,6 +1,5 @@
 package dev.minestomUnited.invoke.examples;
 
-import dev.minestomUnited.invoke.runtime.InvokeClientFactory;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.junit.jupiter.api.Test;
 
@@ -15,13 +14,13 @@ class MultiServiceTest {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new MultiService.Example());
         LoopbackHttp http = new LoopbackHttp(registry);
-        MultiService client =
-            InvokeClientFactory.create(MultiService.class, "http://localhost:8080", http);
+        MultiServiceClient client =
+            MultiServiceClient.create("http://localhost:8080", http);
 
         assertFalse(client.put(new MultiService.PutArgs("k", "v")).replaced());
         assertEquals(new MultiService.GetResult("v"), client.get(new MultiService.GetArgs("k")));
         assertTrue(client.put(new MultiService.PutArgs("k", "v2")).replaced());
-        client.clear(new MultiService.ClearArgs("k"));
+        client.clear("k");
         assertEquals("http://localhost:8080/MultiService/clear", http.lastUrl);
         assertEquals(new MultiService.GetResult(""), client.get(new MultiService.GetArgs("k")));
     }

@@ -2,7 +2,6 @@ package dev.minestomUnited.invoke.examples;
 
 import java.util.Map;
 
-import dev.minestomUnited.invoke.runtime.InvokeClientFactory;
 import dev.minestomUnited.invoke.runtime.InvokeException;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.junit.jupiter.api.Test;
@@ -12,11 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class LookupServiceTest {
 
-    static LookupService lobby() {
+    static LookupServiceClient lobby() {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new LookupService.Example(Map.of("a", "alpha")));
         LoopbackHttp http = new LoopbackHttp(registry);
-        return InvokeClientFactory.create(LookupService.class, "http://localhost:8080", http);
+        return LookupServiceClient.create("http://localhost:8080", http);
     }
 
     @Test
@@ -38,7 +37,7 @@ class LookupServiceTest {
     @Test
     void clientSeesTheSameCode() {
         InvokeException thrown = assertThrows(InvokeException.class,
-            () -> lobby().lookup(new LookupService.KeyArgs("missing")));
+            () -> lobby().lookup("missing"));
         assertEquals(404, thrown.code());
         assertEquals("item not found: missing", thrown.getMessage());
     }

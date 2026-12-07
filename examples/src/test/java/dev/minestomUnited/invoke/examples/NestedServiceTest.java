@@ -2,7 +2,6 @@ package dev.minestomUnited.invoke.examples;
 
 import java.util.List;
 
-import dev.minestomUnited.invoke.runtime.InvokeClientFactory;
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.junit.jupiter.api.Test;
@@ -16,7 +15,7 @@ class NestedServiceTest {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new NestedService.Example());
         LoopbackHttp http = new LoopbackHttp(registry);
-        NestedService client = InvokeClientFactory.create(NestedService.class, "http://localhost:8080", http);
+        NestedService client = NestedServiceClient.create("http://localhost:8080", http);
 
         NestedService.CallArgs args = new NestedService.CallArgs(
             new NestedService.Turn("SPEAKER_01", 1.5, 2.5), List.of("x"));

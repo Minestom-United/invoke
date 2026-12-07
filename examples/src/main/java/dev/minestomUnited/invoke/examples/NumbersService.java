@@ -1,8 +1,10 @@
 package dev.minestomUnited.invoke.examples;
 
+import dev.minestomUnited.invoke.InvokeService;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 
+@InvokeService
 public interface NumbersService {
 
     record MeasureArgs(int count, long total, double ratio, boolean ok) {

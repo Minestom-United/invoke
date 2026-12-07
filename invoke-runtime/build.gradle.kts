@@ -10,7 +10,8 @@ repositories {
 }
 
 dependencies {
-    implementation(libs.minestom.codec)
+    api("io.nats:jnats:2.27.0")
+    api(libs.minestom.codec)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

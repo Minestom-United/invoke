@@ -2,10 +2,12 @@ package dev.minestomUnited.invoke.examples;
 
 import java.util.Map;
 
+import dev.minestomUnited.invoke.InvokeService;
 import dev.minestomUnited.invoke.runtime.InvokeException;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 
+@InvokeService
 public interface LookupService {
 
     record KeyArgs(String id) {
@@ -25,6 +27,8 @@ public interface LookupService {
 
     ItemResult lookup(KeyArgs args);
 
+    void delete();
+
     class Example implements LookupService {
 
         private final Map<String, String> items;
@@ -40,6 +44,11 @@ public interface LookupService {
                 throw new InvokeException(404, "item not found: " + args.id());
             }
             return new ItemResult(args.id(), label);
+        }
+
+        @Override
+        public void delete() {
+
         }
     }
 }

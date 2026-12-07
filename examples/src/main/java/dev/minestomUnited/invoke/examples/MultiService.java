@@ -3,9 +3,11 @@ package dev.minestomUnited.invoke.examples;
 import java.util.HashMap;
 import java.util.Map;
 
+import dev.minestomUnited.invoke.InvokeService;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 
+@InvokeService
 public interface MultiService {
 
     record GetArgs(String key) {

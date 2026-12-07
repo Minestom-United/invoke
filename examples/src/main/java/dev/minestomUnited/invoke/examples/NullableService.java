@@ -1,9 +1,11 @@
 package dev.minestomUnited.invoke.examples;
 
+import dev.minestomUnited.invoke.InvokeService;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 import org.jetbrains.annotations.Nullable;
 
+@InvokeService
 public interface NullableService {
 
     record NoteArgs(String id, @Nullable String maybe) {

@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 
 import dev.minestomUnited.invoke.InvokeService;
+import dev.minestomUnited.invoke.Nats;
+import dev.minestomUnited.invoke.types.InvokeTypes;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.Generated;
 import javax.annotation.processing.ProcessingEnvironment;
@@ -71,37 +73,26 @@ import static net.strokkur.jap.code.statement.Statements.variableDeclaration;
  */
 @SupportedAnnotationTypes({
     InvokeProcessor.SERVICE_ANNOTATION,
-    InvokeProcessor.RUNTIME_SERVICE_ANNOTATION
+    InvokeProcessor.RUNTIME_SERVICE_ANNOTATION,
 })
-@SupportedOptions({"invoke.packageName", "invoke.clientSuffix"})
+@SupportedOptions("invoke.clientSuffix")
 @SupportedSourceVersion(SourceVersion.RELEASE_25)
 public class InvokeProcessor extends AbstractProcessor implements SourceMapProcessor {
 
     public static final String SERVICE_ANNOTATION = "dev.minestomUnited.invoke.InvokeService";
     public static final String RUNTIME_SERVICE_ANNOTATION = "dev.minestomUnited.invoke.runtime.InvokeService";
-    private static final CodeClassType STRUCT_CODEC = CodeTypes.of("net.minestom.server.codec.StructCodec");
-    private static final CodeClassType INVOKE_HTTP = CodeTypes.of("dev.minestomUnited.invoke.runtime.InvokeHttp");
-    private static final CodeClassType INVOKE_CLIENT = CodeTypes.of(
-        "dev.minestomUnited.invoke.runtime.InvokeClient");
 
-    static final String OPTION_PACKAGE_NAME = "invoke.packageName";
     static final String OPTION_CLIENT_SUFFIX = "invoke.clientSuffix";
     static final String DEFAULT_CLIENT_SUFFIX = "Client";
-    @UnknownNullability
-    private String clientPackageName;
     @UnknownNullability
     private String clientSuffix;
 
     @Override
     public synchronized void init(ProcessingEnvironment processingEnv) {
         super.init(processingEnv);
-        this.clientPackageName = processingEnv.getOptions().get(OPTION_PACKAGE_NAME);
         this.clientSuffix = processingEnv.getOptions().get(OPTION_CLIENT_SUFFIX);
         if (this.clientSuffix == null || this.clientSuffix.isBlank()) {
             this.clientSuffix = DEFAULT_CLIENT_SUFFIX;
-        }
-        if (this.clientPackageName != null && this.clientPackageName.isBlank()) {
-            this.clientPackageName = null;
         }
     }
 
@@ -175,7 +166,10 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             return;
         }
         try {
-            generateClient(service.toType(), models);
+            generateClient(service.toType(), models,
+                methods.stream().anyMatch(it -> it.hasAnnotation(Nats.class)),
+                methods.stream().anyMatch(it -> !it.hasAnnotation(Nats.class))
+            );
         } catch (Exception e) {
             messager().errorSource("Failed to generate client", e, service);
         }
@@ -203,8 +197,9 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                 return null;
             }
 
-            if (hasNoStructCodec(record)) {
-                messager().errorSource("Record %s doesn't declare a static codec field named CODEC", record, record);
+            if (!hasStructCodec(record)) {
+                messager().errorSource("Record %s doesn't declare a static codec field named CODECa", record,
+                    record.toType().name());
                 return null;
             }
             argumentType = record;
@@ -220,45 +215,54 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                 return null;
             }
 
-            if (hasNoStructCodec(record)) {
-                messager().errorSource("Record %s doesn't declare a static codec field named CODEC", record, record);
+            if (!hasStructCodec(record)) {
+                messager().errorSource("Record %s doesn't declare a static codec field named CODEC", record,
+                    record.toType().name());
                 return null;
             }
         }
-
         return new MethodModel(
             method.name(),
             hasArgs ? argument.name() : null,
             hasArgs ? argumentType : null,
             returnType.toType(),
             returnsVoid,
-            hasArgs
+            hasArgs,
+            method,
+            method.hasAnnotation(Nats.class)
         );
     }
 
-    private boolean hasNoStructCodec(SourceRecord record) {
+    private boolean hasStructCodec(SourceRecord record) {
         for (SourceField field : record.staticFields()) {
-            if (field.name().equals("CODEC") && field.type().isType(STRUCT_CODEC)) {
-                return true;
+            if (field.name().equals("CODEC")) {
+                if (field.type().withoutGenerics().isType(InvokeTypes.CODEC)) {
+                    messager().errorSource("Codec is named CODEC but isn't StructCodec!", field, field.name());
+                    return false;
+                }
+                if (field.type().withoutGenerics().isType(InvokeTypes.STRUCT_CODEC)) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    private void generateClient(CodeClassType service, List<MethodModel> methods) throws IOException {
+    private void generateClient(CodeClassType service, List<MethodModel> methods, boolean hasNats, boolean hasHttp)
+        throws IOException {
         CodeGenUtil genUtil = new CodeGenUtil(this);
 
         CodeClassLike generated = renderClient(
-            clientPackageName,
+            service.codePackage().path(),
             service.fullyQualifiedName(),
             service.simpleName() + clientSuffix,
-            methods
+            methods, hasNats, hasHttp
         );
         genUtil.printJavaFile(generated);
     }
 
     private CodeClassLike renderClient(String pkg, String service, String clientName,
-        List<MethodModel> methods) {
+        List<MethodModel> methods, boolean hasNats, boolean hasHttp) {
         CodeClassType type = CodeTypes.of(pkg + "." + clientName);
 
         ClassBuilder builder = CodeClass.builder(type)
@@ -268,42 +272,129 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                 CodeAnnotation.of(CodeTypes.of(SuppressWarnings.class), string("all")),
                 CodeAnnotation.of(CodeTypes.of(Generated.class), string("invoke")),
                 CodeAnnotation.of(CodeTypes.of(NotNullByDefault.class))
-            )
-            .addFields(
-                CodeField.builder(INVOKE_CLIENT, "client").addModifiers(Modifiers.PRIVATE, Modifiers.FINAL)
-            )
-            .addConstructor(ctor ->
-                ctor.addModifiers(Modifiers.PUBLIC)
-                    .addParameter(JavaTypes.STRING, "baseUrl")
-                    .setCodeBlock(
-                        methodInvocation("this", variable("baseUrl"),
-                            ctorInvocation(INVOKE_HTTP))
-                    )
-            )
-            .addConstructor(ctor ->
-                ctor.addModifiers(Modifiers.PUBLIC)
-                    .addParameter(JavaTypes.STRING, "baseUrl")
-                    .addParameter(INVOKE_HTTP, "http")
-                    .setCodeBlock(
-                        thisExpr().chainField("client")
-                            .assign(INVOKE_CLIENT.ctor(variable("baseUrl"), variable("http")))
-                    )
-            ).addMethods(
-                new MethodBuilder("create")
-                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
-                    .addParameter(JavaTypes.STRING, "baseUrl")
-                    .setReturnType(type)
-                    .setCode(returnStmt(ctorInvocation(type).addParameters(variable("baseUrl"))))
-            ).addMethods(
-                new MethodBuilder("create")
-                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
-                    .addParameter(JavaTypes.STRING, "baseUrl")
-                    .addParameter(INVOKE_HTTP, "http")
-                    .setReturnType(type)
-                    .setCode(returnStmt(ctorInvocation(type).addParameters(variable("baseUrl"), variable("http"))))
             );
+
+        if (hasNats && hasHttp) {
+            builder.addFields(
+                CodeField.builder(InvokeTypes.INVOKE_CLIENT, "client").addModifiers(Modifiers.PRIVATE, Modifiers.FINAL),
+                CodeField.builder(InvokeTypes.NATS_INVOKE_CLIENT, "natsClient")
+                    .addModifiers(Modifiers.PRIVATE, Modifiers.FINAL)
+            ).addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(InvokeTypes.NATS_CONNECTION, "connection")
+                    .setCodeBlock(
+                        methodInvocation("this",
+                            variable("baseUrl"),
+                            ctorInvocation(InvokeTypes.INVOKE_HTTP),
+                            ctorInvocation(InvokeTypes.NATS_INVOKE_CLIENT).addParameters(variable("connection")))
+                    )
+            ).addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(InvokeTypes.INVOKE_HTTP, "http")
+                    .addParameter(InvokeTypes.NATS_INVOKE_CLIENT, "natsClient")
+                    .setCodeBlock(
+                        thisExpr().chainField("client").assign(
+                            ctorInvocation(InvokeTypes.INVOKE_CLIENT).addParameters(variable("baseUrl"),
+                                variable("http"))),
+                        thisExpr().chainField("natsClient").assign(variable("natsClient"))
+                    )
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(InvokeTypes.NATS_CONNECTION, "connection")
+                    .setReturnType(type)
+                    .setCode(
+                        returnStmt(ctorInvocation(type).addParameters(variable("baseUrl"), variable("connection"))))
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(InvokeTypes.INVOKE_HTTP, "http")
+                    .addParameter(InvokeTypes.NATS_INVOKE_CLIENT, "natsClient")
+                    .setReturnType(type)
+                    .setCode(returnStmt(ctorInvocation(type).addParameters(
+                        variable("baseUrl"),
+                        variable("http"),
+                        variable("natsClient")
+                    )))
+            );
+        } else if (hasNats) {
+            builder.addFields(
+                CodeField.builder(InvokeTypes.NATS_INVOKE_CLIENT, "natsClient")
+                    .addModifiers(Modifiers.PRIVATE, Modifiers.FINAL)
+            ).addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(InvokeTypes.NATS_CONNECTION, "connection")
+                    .setCodeBlock(
+                        methodInvocation("this",
+                            ctorInvocation(InvokeTypes.NATS_INVOKE_CLIENT).addParameters(variable("connection")))
+                    )
+            ).addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(InvokeTypes.NATS_INVOKE_CLIENT, "natsClient")
+                    .setCodeBlock(
+                        thisExpr().chainField("natsClient").assign(variable("natsClient"))
+                    )
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(InvokeTypes.NATS_CONNECTION, "connection")
+                    .setReturnType(type)
+                    .setCode(returnStmt(ctorInvocation(type).addParameters(variable("connection"))))
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(InvokeTypes.NATS_INVOKE_CLIENT, "natsClient")
+                    .setReturnType(type)
+                    .setCode(returnStmt(ctorInvocation(type).addParameters(variable("natsClient"))))
+            );
+        } else {
+            builder.addFields(
+                CodeField.builder(InvokeTypes.INVOKE_CLIENT, "client").addModifiers(Modifiers.PRIVATE, Modifiers.FINAL)
+            ).addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .setCodeBlock(
+                        methodInvocation("this",
+                            variable("baseUrl"),
+                            ctorInvocation(InvokeTypes.INVOKE_HTTP))
+                    )
+            ).addConstructor(ctor ->
+                ctor.addModifiers(Modifiers.PUBLIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(InvokeTypes.INVOKE_HTTP, "http")
+                    .setCodeBlock(
+                        thisExpr().chainField("client").assign(
+                            ctorInvocation(InvokeTypes.INVOKE_CLIENT).addParameters(variable("baseUrl"),
+                                variable("http")))
+                    )
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .setReturnType(type)
+                    .setCode(
+                        returnStmt(ctorInvocation(type).addParameters(variable("baseUrl"))))
+            ).addMethods(
+                new MethodBuilder("create")
+                    .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC)
+                    .addParameter(JavaTypes.STRING, "baseUrl")
+                    .addParameter(InvokeTypes.INVOKE_HTTP, "http")
+                    .setReturnType(type)
+                    .setCode(returnStmt(ctorInvocation(type).addParameters(
+                        variable("baseUrl"),
+                        variable("http")
+                    )))
+            );
+        }
+
         for (MethodModel method : methods) {
-            String path = "/" + serviceSimpleNameOf(service) + "/" + method.name;
+            String path = method.isNats ?
+                clientName.replace("Client", "") + "." + method.name() :
+                "/" + serviceSimpleNameOf(service) + "/" + method.name;
 
             CodeExpression argCodec;
             if (method.hasArgs) {
@@ -322,7 +413,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             ConvertToStatement callMethod;
             if (method.hasArgs) {
                 if (method.returnsVoid) {
-                    callMethod = thisExpr().chainField("client")
+                    callMethod = thisExpr().chainField(method.isNats ? "natsClient" : "client")
                         .chainMethod("call", variable("path"), argCodec, variable("args"));
                 } else {
                     callMethod = returnStmt(thisExpr().chainField("client")
@@ -333,7 +424,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                 methodBuilder.addParameter(method.argType, method.argName);
             } else {
                 if (method.returnsVoid) {
-                    callMethod = thisExpr().chainField("client")
+                    callMethod = thisExpr().chainField(method.isNats ? "natsClient" : "client")
                         .chainMethod("call", variable("path"));
                 } else {
                     callMethod = returnStmt(thisExpr().chainField("client")
@@ -393,9 +484,9 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         return processingEnv;
     }
 
-    private record MethodModel(String name, @Nullable String argName,
-                               @Nullable SourceRecord argType, CodeType returnType,
-                               boolean returnsVoid, boolean hasArgs) {
+    public record MethodModel(String name, @Nullable String argName,
+                              @Nullable SourceRecord argType, CodeType returnType,
+                              boolean returnsVoid, boolean hasArgs, SourceMethod method, boolean isNats) {
 
     }
 }

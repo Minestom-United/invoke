@@ -1,6 +1,5 @@
 package dev.minestomUnited.invoke.examples;
 
-import dev.minestomUnited.invoke.runtime.InvokeClientFactory;
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.junit.jupiter.api.Test;
@@ -13,9 +12,9 @@ class NumbersServiceTest {
     void intLongDoubleBooleanRoundTripThroughClient() {
         InvokeRegistry registry = new InvokeRegistry();
         registry.register(new NumbersService.Example());
+
         LoopbackHttp http = new LoopbackHttp(registry);
-        NumbersService client =
-            InvokeClientFactory.create(NumbersService.class, "http://localhost:8080", http);
+        NumbersServiceClient client = NumbersServiceClient.create("http://localhost:8080", http);
 
         NumbersService.MeasureResult out =
             client.measure(new NumbersService.MeasureArgs(4, 9_000_000_000L, 1.5, true));

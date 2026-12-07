@@ -3,9 +3,11 @@ package dev.minestomUnited.invoke.examples;
 import java.util.List;
 import java.util.Map;
 
+import dev.minestomUnited.invoke.InvokeService;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 
+@InvokeService
 public interface CollectionService {
 
     record BagArgs(List<String> items, List<Double> scores, Map<String, Integer> counts) {

@@ -2,9 +2,11 @@ package dev.minestomUnited.invoke.examples;
 
 import java.util.List;
 
+import dev.minestomUnited.invoke.InvokeService;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 
+@InvokeService
 public interface NestedService {
 
     record Turn(String speaker, double start, double end) {
