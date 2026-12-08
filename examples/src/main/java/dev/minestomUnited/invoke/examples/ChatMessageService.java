@@ -1,27 +1,26 @@
 package dev.minestomUnited.invoke.examples;
 
-import java.time.Instant;
+import java.util.UUID;
 
 import dev.minestomUnited.invoke.InvokeService;
 import dev.minestomUnited.invoke.Nats;
-import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 
 @InvokeService
 public interface ChatMessageService {
 
-    record ChatMessageArgs(String user, String message, Instant sentTime) {
-
-        public static final StructCodec<ChatMessageArgs> CODEC = StructCodec.struct(
-            "user", Codec.STRING, ChatMessageArgs::user,
-            "message", Codec.STRING, ChatMessageArgs::message,
-            "sent_time", Codec.STRING.transform(Instant::parse, Instant::toString), ChatMessageArgs::sentTime,
-            ChatMessageArgs::new
-        );
-    }
-
     @Nats
-    void chatMessage(ChatMessageArgs args);
+    boolean chatAction(
+        UUID id,
+        UUID playerId,
+        Action action
+    );
+
+    interface Action {
+
+        StructCodec<Action> CODEC = StructCodec.struct(new Action() {
+        });
+    }
 
     @Nats
     void chatMessageNoArgs();
@@ -31,7 +30,8 @@ public interface ChatMessageService {
     class Example implements ChatMessageService {
 
         @Override
-        public void chatMessage(ChatMessageArgs args) {
+        public boolean chatAction(UUID id, UUID playerId, Action action) {
+            return false;
         }
 
         @Override

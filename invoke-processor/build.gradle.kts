@@ -9,12 +9,14 @@ group = "dev.minestom-united.invoke"
 repositories {
     mavenCentral()
     maven("https://eldonexus.de/repository/maven-public/")
+    mavenLocal()
 }
 
 dependencies {
-    compileOnly("net.strokkur.japutil:code-gen:0.1.5-SNAPSHOT")
-    compileOnly("net.strokkur.japutil:source-map:0.1.5-SNAPSHOT")
+    compileOnly("net.strokkur.japutil:code-gen:0.1.6-SNAPSHOT")
+    compileOnly("net.strokkur.japutil:source-map:0.1.6-SNAPSHOT")
     compileOnly("org.jetbrains:annotations:26.1.0")
+    compileOnly(libs.minestom.codec)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

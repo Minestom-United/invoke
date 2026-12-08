@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes.Envelope;
 import dev.minestomUnited.invoke.runtime.InvokeHttp.Response;
+import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,12 +19,8 @@ public record InvokeClient(String baseUrl, InvokeHttp http) {
         return baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
-    public <R extends Record> R call(String path, StructCodec<R> resultCodec) {
-        return call(path, null, null, resultCodec);
-    }
-
-    public <A extends Record, R extends Record> R call(String path, @Nullable StructCodec<A> argCodec, @Nullable A args,
-        StructCodec<R> resultCodec) {
+    public <A extends Record, R> R call(String path, @Nullable StructCodec<A> argCodec, @Nullable A args,
+        @Nullable Codec<R> resultCodec) {
         SharedResponse response = callShared(path, argCodec, args);
         Envelope envelope = response.envelope();
 

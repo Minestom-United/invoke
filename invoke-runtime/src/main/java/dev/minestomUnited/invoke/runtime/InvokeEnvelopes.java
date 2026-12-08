@@ -1,5 +1,7 @@
 package dev.minestomUnited.invoke.runtime;
 
+import java.util.Objects;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -7,8 +9,6 @@ import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.Result;
 import net.minestom.server.codec.StructCodec;
 import net.minestom.server.codec.Transcoder;
-
-import java.util.Objects;
 
 /**
  * Envelope helpers shared by the registry and the client factory. Success bodies look like {"result":{...}} (or
@@ -163,7 +163,7 @@ public final class InvokeEnvelopes {
      * @return the decoded record
      * @throws InvokeException with code 400 on bad shape
      */
-    public static <T extends Record> T decodeRecord(StructCodec<T> codec, String json) {
+    public static <T> T decodeRecord(Codec<T> codec, String json) {
         Objects.requireNonNull(codec, "codec");
         Objects.requireNonNull(json, "json");
         JsonElement element;

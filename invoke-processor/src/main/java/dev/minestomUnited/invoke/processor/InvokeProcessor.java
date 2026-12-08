@@ -5,9 +5,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import dev.minestomUnited.invoke.InvokeService;
+import dev.minestomUnited.invoke.KnownTypes;
+import dev.minestomUnited.invoke.KnownTypes.FoundCodec;
 import dev.minestomUnited.invoke.Nats;
 import dev.minestomUnited.invoke.types.InvokeTypes;
 import javax.annotation.processing.AbstractProcessor;
@@ -25,12 +28,13 @@ import net.strokkur.jap.code.annotations.CodeAnnotation;
 import net.strokkur.jap.code.classmodel.CodeClass;
 import net.strokkur.jap.code.classmodel.CodeClassLike;
 import net.strokkur.jap.code.classmodel.CodeField;
-import net.strokkur.jap.code.classmodel.CodeParameterDefinition;
+import net.strokkur.jap.code.classmodel.CodeRecord;
 import net.strokkur.jap.code.classmodel.builder.ClassBuilder;
 import net.strokkur.jap.code.classmodel.builder.MethodBuilder;
+import net.strokkur.jap.code.classmodel.builder.RecordBuilder;
+import net.strokkur.jap.code.convert.ConvertToExpression;
 import net.strokkur.jap.code.convert.ConvertToStatement;
-import net.strokkur.jap.code.expression.CodeExpression;
-import net.strokkur.jap.code.expression.builder.ConstructorInvocationBuilder;
+import net.strokkur.jap.code.convert.ConvertToType;
 import net.strokkur.jap.code.type.CodeClassType;
 import net.strokkur.jap.code.type.CodePrimitiveType;
 import net.strokkur.jap.code.type.CodeType;
@@ -39,14 +43,15 @@ import net.strokkur.jap.code.type.preset.JavaTypes;
 import net.strokkur.jap.code.util.Modifiers;
 import net.strokkur.jap.source.SourceMapProcessor;
 import net.strokkur.jap.source.SourceMapUtil;
+import net.strokkur.jap.source.classmodel.SourceClass;
 import net.strokkur.jap.source.classmodel.SourceClassLike;
 import net.strokkur.jap.source.classmodel.SourceField;
 import net.strokkur.jap.source.classmodel.SourceInterface;
 import net.strokkur.jap.source.classmodel.SourceMethod;
 import net.strokkur.jap.source.classmodel.SourceMethodParameter;
 import net.strokkur.jap.source.classmodel.SourceRecord;
-import net.strokkur.jap.source.classmodel.SourceRecordComponent;
 import net.strokkur.jap.source.type.ClassLikeType;
+import net.strokkur.jap.source.type.SourcePrimitiveType;
 import net.strokkur.jap.source.type.SourceType;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -54,6 +59,7 @@ import org.jetbrains.annotations.UnknownNullability;
 
 import static net.strokkur.jap.code.expression.Expressions.ctorInvocation;
 import static net.strokkur.jap.code.expression.Expressions.methodInvocation;
+import static net.strokkur.jap.code.expression.Expressions.nullExpr;
 import static net.strokkur.jap.code.expression.Expressions.string;
 import static net.strokkur.jap.code.expression.Expressions.thisExpr;
 import static net.strokkur.jap.code.expression.Expressions.variable;
@@ -177,58 +183,73 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
 
     @Nullable
     private MethodModel validateMethod(SourceMethod method) {
-        List<SourceMethodParameter> params = method.parameters();
-        boolean hasArgs = !params.isEmpty();
+        List<SourceMethodParameter> arguments = method.parameters();
+        boolean hasArgs = !arguments.isEmpty();
 
-        SourceMethodParameter argument = null;
-        SourceRecord argumentType = null;
+        List<ParameterModel> parameters = new ArrayList<>();
         if (hasArgs) {
-            if (params.size() != 1) {
-                messager().errorSource("service methods must take either 1 or 0 parameters, found " + params.size(),
-                    method);
-                return null;
+            for (SourceMethodParameter argument : arguments) {
+                FoundCodec codec = findCodec(argument.type());
+                if (codec == null) {
+                    messager().errorSource("Unable to find codec for parameter %s!", argument, argument.name());
+                    return null;
+                }
+                parameters.add(new ParameterModel(
+                    argument.name(),
+                    argument.type(),
+                    codec
+                ));
+
+//                List<SourceField> staticFields = staticFields(type);
+//                if (!staticFields.isEmpty()) {
+//                    SourceField field = staticFields.stream()
+//                        .filter(staticField -> staticField.name().equals("CODEC")).findFirst().orElse(null);
+//                    if (field == null) {
+//                        messager().errorSource("Parameter %s's type doesn't have a CODEC field!", argument,
+//                            argument.name());
+//                        continue;
+//                    }
+//                }
             }
 
-            argument = params.getFirst();
-            if (!(declaration(argument.type()) instanceof SourceRecord record)) {
-                messager().errorSource(
-                    "parameter type %s is not a record (service args must be records with a static CODEC field)",
-                    method, argument.name());
-                return null;
-            }
-
-            if (!hasStructCodec(record)) {
-                messager().errorSource("Record %s doesn't declare a static codec field named CODECa", record,
-                    record.toType().name());
-                return null;
-            }
-            argumentType = record;
+//            if (params.size() != 1) {
+//                messager().errorSource("service methods must take either 1 or 0 parameters, found " + params.size(),
+//                    method);
+//                return null;
+//            }
+//
+//            argument = params.getFirst();
+//            if (!(declaration(argument.type()) instanceof SourceRecord record)) {
+//                messager().errorSource(
+//                    "parameter type %s is not a record (service args must be records with a static CODEC field)",
+//                    method, argument.name());
+//                return null;
+//            }
+//
+//            if (!hasStructCodec(record)) {
+//                messager().errorSource("Record %s doesn't declare a static codec field named CODECa", record,
+//                    record.toType().name());
+//                return null;
+//            }
+//            argumentType = record;
         }
 
-        SourceType returnType = method.returnType();
-        boolean returnsVoid = returnType.isType(CodePrimitiveType.VOID);
+        boolean returnsVoid = method.returnType().isType(CodePrimitiveType.VOID);
+        CodeType returnType = CodePrimitiveType.VOID;
+        FoundCodec returnCodec = null;
         if (!returnsVoid) {
-            if (!(declaration(returnType) instanceof SourceRecord record)) {
-                messager().errorSource(
-                    "Return type %s is not void or a record (service results must be void or records with a static CODEC field)",
-                    method, returnType.toType().simpleName());
-                return null;
-            }
-
-            if (!hasStructCodec(record)) {
-                messager().errorSource("Record %s doesn't declare a static codec field named CODEC", record,
-                    record.toType().name());
-                return null;
-            }
+            SourceType type = method.returnType();
+            returnType = type.toType();
+            returnCodec = findCodec(type);
         }
+
         return new MethodModel(
             method.name(),
-            hasArgs ? argument.name() : null,
-            hasArgs ? argumentType : null,
+            parameters,
             returnType.toType(),
+            returnCodec,
             returnsVoid,
             hasArgs,
-            method,
             method.hasAnnotation(Nats.class)
         );
     }
@@ -396,76 +417,81 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                 clientName.replace("Client", "") + "." + method.name() :
                 "/" + serviceSimpleNameOf(service) + "/" + method.name;
 
-            CodeExpression argCodec;
-            if (method.hasArgs) {
-                assert method.argType != null;
-                argCodec = method.argType.chainField("CODEC");
-            } else {
-                argCodec = null;
-            }
-            CodeExpression returnCodec = method.returnType.chainField("CODEC");
-
             MethodBuilder methodBuilder = new MethodBuilder(method.name)
                 .addAnnotations(JavaTypes.OVERRIDE)
                 .addModifiers(Modifiers.PUBLIC)
                 .setReturnType(method.returnType);
 
-            ConvertToStatement callMethod;
-            if (method.hasArgs) {
-                if (method.returnsVoid) {
-                    callMethod = thisExpr().chainField(method.isNats ? "natsClient" : "client")
-                        .chainMethod("call", variable("path"), argCodec, variable("args"));
-                } else {
-                    callMethod = returnStmt(thisExpr().chainField("client")
-                        .chainMethod("call", variable("path"), argCodec, variable("args"), returnCodec));
-                }
+            for (ParameterModel parameter : method.parameters) {
+                methodBuilder.addParameter(parameter.type, parameter.name);
+            }
 
-                assert method.argName != null;
-                methodBuilder.addParameter(method.argType, method.argName);
+            List<ConvertToStatement> code = new ArrayList<>();
+            code.add(variableDeclaration(JavaTypes.STRING, "__path", string(path)));
+            ConvertToExpression returnCodec = method.returnsVoid ? nullExpr() :
+                Objects.requireNonNull(method.returnCodec).getField();
+
+            if (method.hasArgs) {
+                CodeRecord record = generateCodecRecordsForService(builder, pkg + "." + clientName, method);
+
+                ConvertToExpression[] args = method.parameters.stream()
+                    .map(it -> variable(it.name)).toArray(ConvertToExpression[]::new);
+                code.add(variableDeclaration(record.toType(), "__args",
+                    record.toType().ctor(args)
+                ));
+
+                ConvertToExpression callMethod = thisExpr()
+                    .chainField("client").chainMethod("call", variable("__path"),
+                        record.chainField("CODEC"), variable("__args"), returnCodec);
+
+                if (method.returnsVoid) {
+                    code.add(callMethod);
+                } else {
+                    code.add(returnStmt(callMethod));
+                }
             } else {
                 if (method.returnsVoid) {
-                    callMethod = thisExpr().chainField(method.isNats ? "natsClient" : "client")
-                        .chainMethod("call", variable("path"));
+                    code.add(thisExpr().chainField("client").chainMethod("call", variable("__path")));
                 } else {
-                    callMethod = returnStmt(thisExpr().chainField("client")
-                        .chainMethod("call", variable("path"), returnCodec));
+                    code.add(thisExpr().chainField("client").chainMethod("call", variable("__path"), returnCodec));
                 }
             }
 
-            methodBuilder.setCode(
-                variableDeclaration(JavaTypes.STRING, "path", string(path)),
-                callMethod
-            );
-
+            methodBuilder.setCode(code.toArray(ConvertToStatement[]::new));
             builder.addMethods(methodBuilder);
-
-            if (method.hasArgs) {
-                List<CodeParameterDefinition> parameters = new ArrayList<>();
-                ConstructorInvocationBuilder constructorBuilder = ctorInvocation(method.argType);
-
-                for (SourceRecordComponent field : method.argType.components()) {
-                    CodeParameterDefinition parameter = CodeParameterDefinition.of(field.type(), field.name());
-                    parameters.add(parameter);
-                    constructorBuilder.addParameters(variable(field.name()));
-                }
-
-                MethodBuilder convenienceMethodBuilder =
-                    new MethodBuilder(method.name)
-                        .addModifiers(Modifiers.PUBLIC)
-                        .setReturnType(method.returnType)
-                        .addParameters(parameters.toArray(CodeParameterDefinition[]::new));
-
-                if (method.returnsVoid) {
-                    convenienceMethodBuilder.setCode(methodInvocation(method.name, constructorBuilder));
-                } else {
-                    convenienceMethodBuilder.setCode(returnStmt(methodInvocation(method.name, constructorBuilder)));
-
-                }
-                builder.addMethods(convenienceMethodBuilder);
-            }
         }
 
         return builder.toClass();
+    }
+
+    private CodeRecord generateCodecRecordsForService(ClassBuilder classBuilder, String clientPath,
+        MethodModel method) {
+        String subClass = Character.toUpperCase(method.name.charAt(0)) + method.name.substring(1);
+        String name = clientPath + "$" + subClass + "Args";
+        CodeClassType type = CodeTypes.of(name);
+        RecordBuilder builder = CodeRecord.builder(name);
+        for (ParameterModel parameter : method.parameters) {
+            builder.addComponent(parameter.type, parameter.name);
+        }
+
+        List<ConvertToExpression> codecParameters = new ArrayList<>();
+
+        for (ParameterModel parameter : method.parameters) {
+            codecParameters.add(string(parameter.name));
+            codecParameters.add(parameter.codec.getField());
+            codecParameters.add(type.methodReference(parameter.name));
+        }
+        codecParameters.add(type.methodReference("new"));
+
+        builder.addFields(
+            CodeField.builder(InvokeTypes.STRUCT_CODEC.typed(type), "CODEC")
+                .addModifiers(Modifiers.PUBLIC, Modifiers.STATIC, Modifiers.FINAL)
+                .setInitializer(InvokeTypes.STRUCT_CODEC.chainMethod("struct",
+                    codecParameters.toArray(ConvertToExpression[]::new))));
+
+        CodeRecord record = builder.toRecord();
+        classBuilder.addNestedClasses(record);
+        return record;
     }
 
     private static String serviceSimpleNameOf(String serviceCanonical) {
@@ -473,10 +499,44 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         return dot < 0 ? serviceCanonical : serviceCanonical.substring(dot + 1);
     }
 
-    private static @Nullable SourceClassLike declaration(SourceType type) {
-        return type instanceof ClassLikeType c ? c.like()
-            : type instanceof SourceClassLike l ? l
-                : null;
+    private List<SourceField> staticFields(SourceClassLike type) {
+        List<SourceField> all = switch (type) {
+            case SourceClass c -> c.fields();
+            case SourceInterface i -> i.staticFields();
+            case SourceRecord r -> r.staticFields();
+            default -> List.of();
+        };
+        return all.stream().filter(f -> f.modifiers().contains(Modifiers.STATIC)).toList();
+    }
+
+    @Nullable
+    private FoundCodec findCodec(SourceType sourceType) {
+        SourceClassLike type = getClassLikeTypeFromSourceType(sourceType);
+
+        //1: check if it is in KnownTypes
+        FoundCodec knownTypesFoundCodec = KnownTypes.tryFindCodecField(type.toType());
+        if (knownTypesFoundCodec != null) {
+            return knownTypesFoundCodec;
+        }
+
+        //2: check if it has static CODEC field
+        List<SourceField> fields = staticFields(type);
+        for (SourceField field : fields) {
+            if (field.name().equals("CODEC")) {
+                return new FoundCodec(type.toType(), "CODEC");
+            }
+        }
+        return null;
+    }
+
+    private SourceClassLike getClassLikeTypeFromSourceType(SourceType type) {
+        SourceMapUtil mapUtil = new SourceMapUtil(this);
+        return switch (type) {
+            case SourcePrimitiveType sourcePrimitiveType -> mapUtil.mapClassType(sourcePrimitiveType.toType().boxed());
+            case SourceClassLike sourceClassLike -> sourceClassLike;
+            case ClassLikeType classLikeType -> classLikeType.like();
+            default -> throw new IllegalStateException("It is " + type.getClass());
+        };
     }
 
     @Override
@@ -484,9 +544,13 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         return processingEnv;
     }
 
-    public record MethodModel(String name, @Nullable String argName,
-                              @Nullable SourceRecord argType, CodeType returnType,
-                              boolean returnsVoid, boolean hasArgs, SourceMethod method, boolean isNats) {
+    public record MethodModel(String name, List<ParameterModel> parameters,
+                              CodeType returnType, @Nullable FoundCodec returnCodec,
+                              boolean returnsVoid, boolean hasArgs, boolean isNats) {
+
+    }
+
+    public record ParameterModel(String name, ConvertToType type, FoundCodec codec) {
 
     }
 }
