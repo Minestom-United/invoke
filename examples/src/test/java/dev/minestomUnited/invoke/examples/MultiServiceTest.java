@@ -17,11 +17,11 @@ class MultiServiceTest {
         MultiServiceClient client =
             MultiServiceClient.create("http://localhost:8080", http);
 
-        assertFalse(client.put(new MultiService.PutArgs("k", "v")).replaced());
-        assertEquals(new MultiService.GetResult("v"), client.get(new MultiService.GetArgs("k")));
-        assertTrue(client.put(new MultiService.PutArgs("k", "v2")).replaced());
+        assertFalse(client.put("k", "v"));
+        assertEquals("v", client.get("k"));
+        assertTrue(client.put("k", "v2"));
         client.clear("k");
         assertEquals("http://localhost:8080/MultiService/clear", http.lastUrl);
-        assertEquals(new MultiService.GetResult(""), client.get(new MultiService.GetArgs("k")));
+        assertEquals("", client.get("k"));
     }
 }

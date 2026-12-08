@@ -4,9 +4,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -25,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
  * result or error envelope. Registration is all-or-nothing: a bad method rejects the whole register() call and leaves
  * existing routes untouched.
  */
+@SuppressWarnings("unchecked")
 public final class InvokeRegistry {
 
     /**
@@ -83,14 +86,14 @@ public final class InvokeRegistry {
                 byName.put(method.getName(), method);
             }
             for (Method method : byName.values()) {
-                boolean hasArgs = method.getParameterCount() == 1;
-                validateMethod(service, method);
-                StructCodec<Record> argCodec = hasArgs ? argCodec(method.getParameterTypes()[0]) : null;
+                boolean hasArgs = method.getParameterCount() > 0;
+
+                StructCodec<Record> argCodec = hasArgs ? argCodec(service, method.getName()) : null;
                 Entry entry = new Entry(
                     impl,
                     method,
                     argCodec,
-                    resultCodec(method),
+                    resultCodec(service, method),
                     method.getReturnType() == void.class,
                     hasArgs
                 );
@@ -122,14 +125,18 @@ public final class InvokeRegistry {
         if (entry == null) {
             return error(404, "unknown method: " + service + "/" + method);
         }
-        Record args = null;
+        List<Object> args = new ArrayList<>();
         if (bodyJson != null) {
             try {
                 JsonElement element = JsonParser.parseString(bodyJson);
                 assert entry.argCodec() != null;
                 Result<Record> decoded = entry.argCodec().decode(Transcoder.JSON, element);
                 if (decoded instanceof Result.Ok<Record>(Record value)) {
-                    args = value;
+                    for (Field field : value.getClass().getDeclaredFields()) {
+                        if (Modifier.isStatic(field.getModifiers())) continue;
+                        field.setAccessible(true);
+                        args.add(field.get(value));
+                    }
                 } else {
                     return error(400, "bad args shape");
                 }
@@ -140,7 +147,7 @@ public final class InvokeRegistry {
         Object returned;
         try {
             returned = bodyJson == null ? entry.method.invoke(entry.impl) :
-                entry.method().invoke(entry.impl(), args);
+                entry.method().invoke(entry.impl(), args.toArray());
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
             if (cause instanceof InvokeException invoke) {
@@ -156,6 +163,17 @@ public final class InvokeRegistry {
         if (returned == null) {
             return error(500, "internal error");
         }
+
+        try {
+            Class<?> record = entry.impl.getClass().getInterfaces()[0];
+            if (record == Object.class) {
+                record = entry.impl.getClass();
+            }
+            returned = getResultRecord(record, method).getDeclaredConstructors()[0].newInstance(returned);
+        } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
+            throw new RuntimeException(e);
+        }
+
         assert entry.resultCodec() != null;
         Result<JsonElement> encoded = entry.resultCodec().encode(Transcoder.JSON, (Record) returned);
         if (encoded instanceof Result.Ok<JsonElement>(JsonElement value)) {
@@ -164,69 +182,53 @@ public final class InvokeRegistry {
         return error(500, "internal error");
     }
 
-    private static DispatchResult error(int code, String message) {
+    private static InvokeRegistry.DispatchResult error(int code, String message) {
         return new DispatchResult(code, InvokeEnvelopes.encodeError(code, message));
+    }
+
+    private static Class<Record> getResultRecord(Class<?> service, String method) {
+        try {
+            String subClass = Character.toUpperCase(method.charAt(0)) + method.substring(1);
+
+            return (Class<Record>) Class.forName(
+                service.getPackageName() + "." + service.getSimpleName() + "Client$" + subClass + "Result");
+        } catch (ClassNotFoundException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private static String routeKey(String service, String method) {
         return service + "/" + method;
     }
 
-    private static void validateMethod(Class<?> service, Method method) {
-        String where = service.getSimpleName() + "/" + method.getName();
-        if (method.getParameterCount() != 1 && method.getParameterCount() != 0) {
-            throw new IllegalArgumentException(
-                "method must take exactly one or no argument: " + where);
-        }
-        if (method.getParameterCount() == 1 && !method.getParameterTypes()[0].isRecord()) {
-            throw new IllegalArgumentException(
-                "method argument must be a record: " + where);
-        }
-        Class<?> returns = method.getReturnType();
-        if (returns != void.class && !returns.isRecord()) {
-            throw new IllegalArgumentException(
-                "method return must be a record or void: " + where);
-        }
-    }
-
     @SuppressWarnings("unchecked")
-    private static StructCodec<Record> argCodec(Class<?> argType) {
-        return (StructCodec<Record>) loadCodec(argType, "argument");
+    private static StructCodec<Record> argCodec(Class<?> serviceClass, String methodName) {
+        try {
+            String subClass = Character.toUpperCase(methodName.charAt(0)) + methodName.substring(1);
+            Class<? extends Record> clazz = (Class<? extends Record>) Class.forName(
+                serviceClass.getPackageName() + "." + serviceClass.getSimpleName() + "Client$" + subClass + "Args");
+
+            return loadCodec(clazz);
+        } catch (ClassNotFoundException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Nullable
-    private static StructCodec<Record> resultCodec(Method method) {
+    private static StructCodec<Record> resultCodec(Class<?> serviceClass, Method method) {
         if (method.getReturnType() == void.class) {
             return null;
         }
-        @SuppressWarnings("unchecked")
-        StructCodec<Record> codec = (StructCodec<Record>) loadCodec(method.getReturnType(), "return");
-        return codec;
+        return loadCodec(getResultRecord(serviceClass, method.getName()));
     }
 
-    private static StructCodec<?> loadCodec(Class<?> type, String kind) {
-        Field field;
+    private static <T> StructCodec<T> loadCodec(Class<?> type) {
         try {
-            field = type.getDeclaredField("CODEC");
-        } catch (NoSuchFieldException e) {
-            throw new IllegalArgumentException(
-                "record " + type.getSimpleName() + " is missing CODEC (" + kind + ")");
-        }
-        if (!Modifier.isStatic(field.getModifiers()) || !StructCodec.class.isAssignableFrom(field.getType())) {
-            throw new IllegalArgumentException(
-                "record " + type.getSimpleName() + " CODEC must be a static StructCodec (" + kind + ")");
-        }
-        field.setAccessible(true);
-        try {
-            Object codec = field.get(null);
-            if (codec == null) {
-                throw new IllegalArgumentException(
-                    "record " + type.getSimpleName() + " CODEC is null (" + kind + ")");
-            }
-            return (StructCodec<?>) codec;
-        } catch (IllegalAccessException e) {
-            throw new IllegalArgumentException(
-                "record " + type.getSimpleName() + " CODEC is not accessible (" + kind + ")", e);
+            Field field = type.getDeclaredField("CODEC");
+            field.setAccessible(true);
+            return (StructCodec<T>) field.get(null);
+        } catch (IllegalAccessException | NoSuchFieldException e) {
+            throw new RuntimeException("Error at " + type.getName(), e);
         }
     }
 

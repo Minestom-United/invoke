@@ -16,7 +16,7 @@ class VoidServiceTest {
         LoopbackHttp http = new LoopbackHttp(registry);
         VoidServiceClient client = VoidServiceClient.create("http://localhost:8080", http);
 
-        client.ping(new VoidService.PingArgs("p1"));
+        client.ping("p1");
 
         VoidServiceClient.create("http://localhost:8080", new LoopbackHttp(registry)).ping("p1");
 

@@ -20,8 +20,7 @@ class LookupServiceTest {
 
     @Test
     void hitReturnsItem() {
-        assertEquals(new LookupService.ItemResult("a", "alpha"),
-            lobby().lookup(new LookupService.KeyArgs("a")));
+        assertEquals(new LookupService.ItemResult("a", "alpha"), lobby().lookup("a"));
     }
 
     @Test

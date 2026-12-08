@@ -5,15 +5,16 @@ import java.util.UUID;
 import dev.minestomUnited.invoke.InvokeService;
 import dev.minestomUnited.invoke.Nats;
 import net.minestom.server.codec.StructCodec;
+import org.jetbrains.annotations.Nullable;
 
 @InvokeService
 public interface ChatMessageService {
 
     @Nats
-    boolean chatAction(
+    void chatAction(
         UUID id,
         UUID playerId,
-        Action action
+        @Nullable Action action
     );
 
     interface Action {
@@ -25,13 +26,12 @@ public interface ChatMessageService {
     @Nats
     void chatMessageNoArgs();
 
-    void checkChatMessage();
+    boolean checkChatMessage();
 
     class Example implements ChatMessageService {
 
         @Override
-        public boolean chatAction(UUID id, UUID playerId, Action action) {
-            return false;
+        public void chatAction(UUID id, UUID playerId, @Nullable Action action) {
         }
 
         @Override
@@ -39,7 +39,8 @@ public interface ChatMessageService {
         }
 
         @Override
-        public void checkChatMessage() {
+        public boolean checkChatMessage() {
+            return false;
         }
     }
 }

@@ -1,11 +1,13 @@
 package dev.minestomUnited.invoke.examples;
 
-import java.time.Instant;
+import java.util.UUID;
 
+import dev.minestomUnited.invoke.examples.ChatMessageService.Action;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class ChatMessageServiceTest {
 
@@ -18,11 +20,15 @@ class ChatMessageServiceTest {
         ChatMessageServiceClient client = ChatMessageServiceClient.create("http://localhost:8080", loopbackHttp,
             loopbackNats);
 
-        client.chatMessage("Webhead1104", "Minestom is cool!", Instant.EPOCH);
+        client.chatAction(UUID.fromString("e0c001e7-1bfe-479a-9d3d-ead990f61b7b"),
+            UUID.fromString("1e27cf68-9d59-45ba-8190-e4b55fabaf57"),
+            new Action() {
+            }
+        );
 
-        assertEquals("ChatMessageService.chatMessage", loopbackNats.lastSubject);
+        assertEquals("ChatMessageService.chatAction", loopbackNats.lastSubject);
         assertEquals(
-            "{\"user\":\"Webhead1104\",\"message\":\"Minestom is cool!\",\"sent_time\":\"1970-01-01T00:00:00Z\"}",
+            "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"playerId\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{}}",
             loopbackNats.lastData);
     }
 
@@ -49,8 +55,9 @@ class ChatMessageServiceTest {
         ChatMessageServiceClient client = ChatMessageServiceClient.create("http://localhost:8080", loopback,
             new LoopbackNats(registry));
 
-        client.checkChatMessage();
+        boolean result = client.checkChatMessage();
 
         assertEquals("http://localhost:8080/ChatMessageService/checkChatMessage", loopback.lastUrl);
+        assertFalse(result);
     }
 }

@@ -4,20 +4,11 @@ import java.util.HashSet;
 import java.util.Set;
 
 import dev.minestomUnited.invoke.InvokeService;
-import net.minestom.server.codec.Codec;
-import net.minestom.server.codec.StructCodec;
 
 @InvokeService
 public interface VoidService {
 
-    record PingArgs(String id) {
-
-        public static final StructCodec<PingArgs> CODEC = StructCodec.struct(
-            "id", Codec.STRING, PingArgs::id,
-            PingArgs::new);
-    }
-
-    void ping(PingArgs args);
+    void ping(String id);
 
     void pingNoArgs();
 
@@ -26,8 +17,8 @@ public interface VoidService {
         private final Set<String> seen = new HashSet<>();
 
         @Override
-        public void ping(PingArgs args) {
-            seen.add(args.id());
+        public void ping(String id) {
+            seen.add(id);
         }
 
         @Override

@@ -10,15 +10,6 @@ import net.minestom.server.codec.StructCodec;
 @InvokeService
 public interface CollectionService {
 
-    record BagArgs(List<String> items, List<Double> scores, Map<String, Integer> counts) {
-
-        public static final StructCodec<BagArgs> CODEC = StructCodec.struct(
-            "items", Codec.STRING.list(), BagArgs::items,
-            "scores", Codec.DOUBLE.list(), BagArgs::scores,
-            "counts", Codec.STRING.mapValue(Codec.INT), BagArgs::counts,
-            BagArgs::new);
-    }
-
     record BagResult(int total, double mean) {
 
         public static final StructCodec<BagResult> CODEC = StructCodec.struct(
@@ -27,14 +18,14 @@ public interface CollectionService {
             BagResult::new);
     }
 
-    BagResult summarize(BagArgs args);
+    BagResult summarize(List<String> items, List<Double> scores, Map<String, Integer> counts);
 
     class Example implements CollectionService {
 
         @Override
-        public BagResult summarize(BagArgs args) {
-            int total = args.items().size() + args.counts().size();
-            double mean = args.scores().stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+        public BagResult summarize(List<String> items, List<Double> scores, Map<String, Integer> counts) {
+            int total = items.size() + counts.size();
+            double mean = scores.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
             return new BagResult(total, mean);
         }
     }
