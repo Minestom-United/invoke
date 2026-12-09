@@ -11,6 +11,7 @@ import java.util.Set;
 import dev.minestomUnited.invoke.InvokeService;
 import dev.minestomUnited.invoke.Name;
 import dev.minestomUnited.invoke.Nats;
+import dev.minestomUnited.invoke.PathPrefix;
 import dev.minestomUnited.invoke.types.InvokeTypes;
 import dev.minestomUnited.invoke.types.KnownTypes;
 import dev.minestomUnited.invoke.types.KnownTypes.FoundCodec;
@@ -176,7 +177,8 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         try {
             generateClient(service.toType(), models,
                 methods.stream().anyMatch(it -> it.hasAnnotation(Nats.class)),
-                methods.stream().anyMatch(it -> !it.hasAnnotation(Nats.class))
+                methods.stream().anyMatch(it -> !it.hasAnnotation(Nats.class)),
+                getPathPrefix(service)
             );
         } catch (Exception e) {
             messager().errorSource("Failed to generate client", e, service);
@@ -230,7 +232,8 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             returnsVoid,
             hasArgs,
             isNats,
-            isNullable(method)
+            isNullable(method),
+            getPathPrefix(method)
         );
     }
 
@@ -239,7 +242,17 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             || annotations.hasAnnotation(InvokeTypes.JSPECIFY_NULLABLE);
     }
 
-    private void generateClient(CodeClassType service, List<MethodModel> methods, boolean hasNats, boolean hasHttp)
+    @Nullable
+    private String getPathPrefix(AnnotationsHolder annotations) {
+        PathPrefix pathPrefix = annotations.findAnnotationValue(PathPrefix.class).orElse(null);
+        if (pathPrefix == null) {
+            return null;
+        }
+        return pathPrefix.value();
+    }
+
+    private void generateClient(CodeClassType service, List<MethodModel> methods, boolean hasNats, boolean hasHttp,
+        @Nullable String pathPrefix)
         throws IOException {
         CodeGenUtil genUtil = new CodeGenUtil(this);
 
@@ -247,13 +260,13 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             service.codePackage().path(),
             service.fullyQualifiedName(),
             service.simpleName() + clientSuffix,
-            methods, hasNats, hasHttp
+            methods, hasNats, hasHttp, pathPrefix
         );
         genUtil.printJavaFile(generated);
     }
 
     private CodeClassLike renderClient(String pkg, String service, String clientName,
-        List<MethodModel> methods, boolean hasNats, boolean hasHttp) {
+        List<MethodModel> methods, boolean hasNats, boolean hasHttp, @Nullable String pathPrefix) {
         CodeClassType type = CodeTypes.of(pkg + "." + clientName);
 
         ClassBuilder builder = CodeClass.builder(type)
@@ -386,6 +399,25 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             String path = method.isNats ?
                 clientName.replace("Client", "") + "." + method.name() :
                 "/" + serviceSimpleNameOf(service) + "/" + method.name;
+            if (pathPrefix != null || method.pathPrefix != null) {
+                String prefix = "null";
+                if (pathPrefix != null) {
+                    prefix = pathPrefix;
+                }
+                if (method.pathPrefix != null) {
+                    prefix = method.pathPrefix;
+                }
+                prefix = method.isNats ? prefix.replace('/', '.') :
+                    prefix.replace('.', '/');
+
+                if (method.isNats && !prefix.endsWith(".")) {
+                    prefix = prefix + ".";
+                }
+                path = prefix + path;
+                if (!method.isNats) {
+                    path = "/" + path;
+                }
+            }
 
             MethodBuilder methodBuilder = new MethodBuilder(method.name)
                 .addAnnotations(JavaTypes.OVERRIDE)
@@ -603,7 +635,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
     public record MethodModel(String name, List<ParameterModel> parameters,
                               CodeType returnType, @Nullable Invocation returnCodec,
                               boolean returnsVoid, boolean hasArgs, boolean isNats,
-                              boolean nullable) {
+                              boolean nullable, @Nullable String pathPrefix) {
 
     }
 

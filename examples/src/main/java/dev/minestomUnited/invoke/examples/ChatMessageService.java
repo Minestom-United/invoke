@@ -5,13 +5,16 @@ import java.util.UUID;
 import dev.minestomUnited.invoke.InvokeService;
 import dev.minestomUnited.invoke.Name;
 import dev.minestomUnited.invoke.Nats;
+import dev.minestomUnited.invoke.PathPrefix;
 import net.minestom.server.codec.StructCodec;
 import org.jetbrains.annotations.Nullable;
 
 @InvokeService
+@PathPrefix("chat")
 public interface ChatMessageService {
 
     @Nats
+    @PathPrefix("chat/action")
     void chatAction(
         UUID id,
         @Name("player_id") UUID playerId,

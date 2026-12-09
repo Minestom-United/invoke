@@ -26,7 +26,7 @@ class ChatMessageServiceTest {
             }
         );
 
-        assertEquals("ChatMessageService.chatAction", loopbackNats.lastSubject);
+        assertEquals("chat.action.ChatMessageService.chatAction", loopbackNats.lastSubject);
         assertEquals(
             "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"player_id\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{}}",
             loopbackNats.lastData);
@@ -43,7 +43,7 @@ class ChatMessageServiceTest {
 
         client.chatMessageNoArgs();
 
-        assertEquals("ChatMessageService.chatMessageNoArgs", loopbackNats.lastSubject);
+        assertEquals("chat.ChatMessageService.chatMessageNoArgs", loopbackNats.lastSubject);
         assertEquals("none", loopbackNats.lastData);
     }
 
@@ -57,7 +57,7 @@ class ChatMessageServiceTest {
 
         boolean result = client.checkChatMessage();
 
-        assertEquals("http://localhost:8080/ChatMessageService/checkChatMessage", loopback.lastUrl);
+        assertEquals("http://localhost:8080/chat/ChatMessageService/checkChatMessage", loopback.lastUrl);
         assertFalse(result);
     }
 }
