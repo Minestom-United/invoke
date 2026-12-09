@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import dev.minestomUnited.invoke.Codec;
 import dev.minestomUnited.invoke.InvokeService;
 import dev.minestomUnited.invoke.Name;
 import dev.minestomUnited.invoke.Nats;
@@ -48,6 +49,7 @@ import net.strokkur.jap.code.util.Modifiers;
 import net.strokkur.jap.source.SourceMapProcessor;
 import net.strokkur.jap.source.SourceMapUtil;
 import net.strokkur.jap.source.annotation.AnnotationsHolder;
+import net.strokkur.jap.source.annotation.SourceAnnotation;
 import net.strokkur.jap.source.classmodel.SourceClass;
 import net.strokkur.jap.source.classmodel.SourceClassLike;
 import net.strokkur.jap.source.classmodel.SourceField;
@@ -199,7 +201,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         List<ParameterModel> parameters = new ArrayList<>();
         if (hasArgs) {
             for (SourceMethodParameter argument : arguments) {
-                Invocation codec = findCodec(argument.type().toType());
+                Invocation codec = findCodec(argument.type().toType(), findCodecOverride(argument));
                 if (codec == null) {
                     messager().errorSource("Unable to find codec for parameter %s!", argument, argument.name());
                     return null;
@@ -221,7 +223,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         if (!returnsVoid) {
             SourceType type = method.returnType();
             returnType = type.toType();
-            returnCodec = findCodec(type.toType());
+            returnCodec = findCodec(type.toType(), null);
         }
 
         return new MethodModel(
@@ -546,7 +548,20 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
     }
 
     @Nullable
-    private Invocation findCodec(CodeType rawType) {
+    private FoundCodec findCodecOverride(SourceMethodParameter parameter) {
+        SourceAnnotation annotation = parameter.findAnnotation(Codec.class).orElse(null);
+        if (annotation == null) {
+            return null;
+        }
+        CodeClassType type = annotation.parameter("value").classValue();
+        String field = annotation.isSet("field")
+            ? (String) annotation.parameter("field").value()
+            : "CODEC";
+        return new FoundCodec(type, field);
+    }
+
+    @Nullable
+    private Invocation findCodec(CodeType rawType, @Nullable FoundCodec codec) {
         CodeType type = rawType instanceof CodePrimitiveType primitive ? primitive.boxed() : rawType;
         if (!(type instanceof CodeClassType classType)) {
             return null;
@@ -556,19 +571,24 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
 
         //1: compose codecs for parameterized collections
         if (classType.genericTypes() != null && !classType.genericTypes().isEmpty()) {
-            Invocation collectionCodec = findCollectionCodec(nakedType, classType);
+            Invocation collectionCodec = findCollectionCodec(nakedType, classType, codec);
             if (collectionCodec != null) {
                 return collectionCodec;
             }
         }
 
-        //2: check if it is in KnownTypes
+        //2: try @Codec annotation
+        if (codec != null) {
+            return codec.getField();
+        }
+
+        //3: check if it is in KnownTypes
         FoundCodec knownTypesFoundCodec = KnownTypes.tryFindCodecField(nakedType);
         if (knownTypesFoundCodec != null) {
             return knownTypesFoundCodec.getField();
         }
 
-        //3: check if it has static CODEC field
+        //4: check if it has static CODEC field
         SourceClassLike classLike = getClassLikeTypeFromClassType(nakedType);
         if (classLike == null) {
             return null;
@@ -592,27 +612,28 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
     }
 
     @Nullable
-    private Invocation findCollectionCodec(CodeClassType nakedType, CodeClassType classType) {
+    private Invocation findCollectionCodec(CodeClassType nakedType, CodeClassType classType,
+        @Nullable FoundCodec codec) {
         String name = nakedType.identifiableName();
         if (name.equals(List.class.getName())) {
             CodeType rawType = typeArgument(classType, 0);
             assert rawType != null;
-            Invocation element = findCodec(rawType);
+            Invocation element = findCodec(rawType, codec);
             return element == null ? null : element.chainMethod("list").toMethodInvocation();
         }
         if (name.equals(Set.class.getName())) {
             CodeType rawType = typeArgument(classType, 0);
             assert rawType != null;
-            Invocation element = findCodec(rawType);
+            Invocation element = findCodec(rawType, codec);
             return element == null ? null : element.chainMethod("set").toMethodInvocation();
         }
         if (name.equals(Map.class.getName())) {
             CodeType rawType = typeArgument(classType, 0);
             assert rawType != null;
-            Invocation key = findCodec(rawType);
+            Invocation key = findCodec(rawType, codec);
             CodeType type = typeArgument(classType, 1);
             assert type != null;
-            Invocation value = findCodec(type);
+            Invocation value = findCodec(type, codec);
             return key == null || value == null ? null
                 : key.chainMethod("mapValue", value).toMethodInvocation();
         }

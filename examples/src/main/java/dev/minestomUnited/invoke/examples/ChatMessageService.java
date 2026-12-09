@@ -2,6 +2,7 @@ package dev.minestomUnited.invoke.examples;
 
 import java.util.UUID;
 
+import dev.minestomUnited.invoke.Codec;
 import dev.minestomUnited.invoke.InvokeService;
 import dev.minestomUnited.invoke.Name;
 import dev.minestomUnited.invoke.Nats;
@@ -17,7 +18,7 @@ public interface ChatMessageService {
     @PathPrefix("chat/action")
     void chatAction(
         UUID id,
-        @Name("player_id") UUID playerId,
+        @Name("player_id") @Codec(value = ChatMessageService.class, field = "UUID_CODEC") UUID playerId,
         @Nullable Action action
     );
 
@@ -26,6 +27,8 @@ public interface ChatMessageService {
         StructCodec<Action> CODEC = StructCodec.struct(new Action() {
         });
     }
+
+    net.minestom.server.codec.Codec<UUID> UUID_CODEC = net.minestom.server.codec.Codec.UUID_STRING;
 
     @Nats
     @PathPrefix("chat/nothing.")
