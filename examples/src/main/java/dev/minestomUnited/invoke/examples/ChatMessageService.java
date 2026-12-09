@@ -3,6 +3,7 @@ package dev.minestomUnited.invoke.examples;
 import java.util.UUID;
 
 import dev.minestomUnited.invoke.InvokeService;
+import dev.minestomUnited.invoke.Name;
 import dev.minestomUnited.invoke.Nats;
 import net.minestom.server.codec.StructCodec;
 import org.jetbrains.annotations.Nullable;
@@ -13,7 +14,7 @@ public interface ChatMessageService {
     @Nats
     void chatAction(
         UUID id,
-        UUID playerId,
+        @Name("player_id") UUID playerId,
         @Nullable Action action
     );
 

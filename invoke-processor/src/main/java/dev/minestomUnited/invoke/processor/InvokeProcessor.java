@@ -9,10 +9,11 @@ import java.util.Objects;
 import java.util.Set;
 
 import dev.minestomUnited.invoke.InvokeService;
-import dev.minestomUnited.invoke.KnownTypes;
-import dev.minestomUnited.invoke.KnownTypes.FoundCodec;
+import dev.minestomUnited.invoke.Name;
 import dev.minestomUnited.invoke.Nats;
 import dev.minestomUnited.invoke.types.InvokeTypes;
+import dev.minestomUnited.invoke.types.KnownTypes;
+import dev.minestomUnited.invoke.types.KnownTypes.FoundCodec;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.Generated;
 import javax.annotation.processing.ProcessingEnvironment;
@@ -201,45 +202,15 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                     messager().errorSource("Unable to find codec for parameter %s!", argument, argument.name());
                     return null;
                 }
+                Name nameAnnotation = argument.findAnnotationValue(Name.class).orElse(null);
+
                 parameters.add(new ParameterModel(
-                    argument.name(),
+                    nameAnnotation == null ? argument.name() : nameAnnotation.value(),
                     argument.type(),
                     codec,
                     isNullable(argument)
                 ));
-
-//                List<SourceField> staticFields = staticFields(type);
-//                if (!staticFields.isEmpty()) {
-//                    SourceField field = staticFields.stream()
-//                        .filter(staticField -> staticField.name().equals("CODEC")).findFirst().orElse(null);
-//                    if (field == null) {
-//                        messager().errorSource("Parameter %s's type doesn't have a CODEC field!", argument,
-//                            argument.name());
-//                        continue;
-//                    }
-//                }
             }
-
-//            if (params.size() != 1) {
-//                messager().errorSource("service methods must take either 1 or 0 parameters, found " + params.size(),
-//                    method);
-//                return null;
-//            }
-//
-//            argument = params.getFirst();
-//            if (!(declaration(argument.type()) instanceof SourceRecord record)) {
-//                messager().errorSource(
-//                    "parameter type %s is not a record (service args must be records with a static CODEC field)",
-//                    method, argument.name());
-//                return null;
-//            }
-//
-//            if (!hasStructCodec(record)) {
-//                messager().errorSource("Record %s doesn't declare a static codec field named CODECa", record,
-//                    record.toType().name());
-//                return null;
-//            }
-//            argumentType = record;
         }
 
         boolean returnsVoid = method.returnType().isType(CodePrimitiveType.VOID);

@@ -1,9 +1,8 @@
-package dev.minestomUnited.invoke;
+package dev.minestomUnited.invoke.types;
 
 import java.util.Map;
 import java.util.UUID;
 
-import dev.minestomUnited.invoke.types.InvokeTypes;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.nbt.BinaryTag;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
