@@ -43,7 +43,7 @@ class ChatMessageServiceTest {
 
         client.chatMessageNoArgs();
 
-        assertEquals("chat.ChatMessageService.chatMessageNoArgs", loopbackNats.lastSubject);
+        assertEquals("chat.nothing.ChatMessageService.chatMessageNoArgs", loopbackNats.lastSubject);
         assertEquals("none", loopbackNats.lastData);
     }
 
@@ -57,7 +57,7 @@ class ChatMessageServiceTest {
 
         boolean result = client.checkChatMessage();
 
-        assertEquals("http://localhost:8080/chat/ChatMessageService/checkChatMessage", loopback.lastUrl);
+        assertEquals("http://localhost:8080/chat/nothing/ChatMessageService/checkChatMessage", loopback.lastUrl);
         assertFalse(result);
     }
 }

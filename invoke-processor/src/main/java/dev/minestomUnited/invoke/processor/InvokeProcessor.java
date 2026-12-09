@@ -409,12 +409,13 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                 }
                 prefix = method.isNats ? prefix.replace('/', '.') :
                     prefix.replace('.', '/');
+                prefix = stripTrailingSlash(prefix);
 
                 if (method.isNats && !prefix.endsWith(".")) {
                     prefix = prefix + ".";
                 }
                 path = prefix + path;
-                if (!method.isNats) {
+                if (!method.isNats && !path.startsWith("/")) {
                     path = "/" + path;
                 }
             }
@@ -625,6 +626,10 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         }
         GenericEnclosure enclosure = type.genericTypes().get(index).enclosure();
         return enclosure == null ? null : enclosure.encloses();
+    }
+
+    private static String stripTrailingSlash(String baseUrl) {
+        return baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
     @Override

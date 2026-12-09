@@ -28,8 +28,10 @@ public interface ChatMessageService {
     }
 
     @Nats
+    @PathPrefix("chat/nothing.")
     void chatMessageNoArgs();
 
+    @PathPrefix("/chat/nothing/")
     boolean checkChatMessage();
 
     class Example implements ChatMessageService {
