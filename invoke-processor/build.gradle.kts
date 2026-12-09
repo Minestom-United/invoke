@@ -4,7 +4,7 @@ plugins {
     id("com.gradleup.shadow") version "9.6.1"
 }
 
-group = "dev.minestom-united.invoke"
+group = "dev.minestom-united"
 
 repositories {
     mavenCentral()

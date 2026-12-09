@@ -10,7 +10,7 @@ import org.jspecify.annotations.NullMarked;
 public class InvokePlugin implements Plugin<Project> {
 
     private static final String PROCESSOR_PROJECT_PATH = ":invoke-processor";
-    private static final String PUBLISHED_PROCESSOR = "dev.minestom-united.invoke:invoke-processor:%s";
+    private static final String PUBLISHED_PROCESSOR = "dev.minestom-united:invoke-processor:%s";
     private static final String OPTION_CLIENT_SUFFIX = "invoke.clientSuffix";
 
     @Override

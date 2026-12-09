@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.vanniktech.publish)
 }
 
-group = "dev.minestom-united.invoke"
+group = "dev.minestom-united"
 
 repositories {
     mavenCentral()

@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "dev.minestom-united"
-version = "0.0.4"
+version = "0.0.4-SNAPSHOT"
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
