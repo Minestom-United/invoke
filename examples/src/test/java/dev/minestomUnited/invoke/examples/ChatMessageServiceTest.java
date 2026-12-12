@@ -34,7 +34,7 @@ class ChatMessageServiceTest {
 
         registry.register(new ChatMessageServiceClient.NotifyListener() {
             @Override
-            public void chatAction(UUID id, UUID player_id, @Nullable ChatMessageService.Action action) {
+            public void chatAction(UUID id, UUID playerId, @Nullable ChatMessageService.Action action) {
 
             }
 
@@ -43,6 +43,32 @@ class ChatMessageServiceTest {
 
             }
         });
+    }
+
+    @Test
+    void notifyListenerWorks() {
+        InvokeRegistry registry = new InvokeRegistry();
+        UUID[] receivedId = new UUID[1];
+        registry.register(new ChatMessageServiceClient.NotifyListener() {
+            @Override
+            public void chatAction(UUID id, UUID playerId, @Nullable ChatMessageService.Action action) {
+                receivedId[0] = id;
+            }
+
+            @Override
+            public void chatMessageNoArgs() {
+
+            }
+        });
+
+        var result = registry.dispatch("ChatMessageService", "chatAction",
+            "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"player_id\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{}}");
+
+        assertEquals(200, result.status());
+        assertEquals(UUID.fromString("e0c001e7-1bfe-479a-9d3d-ead990f61b7b"), receivedId[0]);
+
+        // non-@Nats methods are not advertised by a listener
+        assertEquals(404, registry.dispatch("ChatMessageService", "checkChatMessage", null).status());
     }
 
     @Test

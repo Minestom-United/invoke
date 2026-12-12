@@ -7,7 +7,8 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,32 +61,47 @@ public final class InvokeRegistry {
     /**
      * Exposes every service method found on the impl's interfaces. Rejects the whole call with IllegalArgumentException
      * on overloaded names, zero or multiple parameters, non-record args, non-record non-void returns, or a missing
-     * static CODEC field. Interfaces inherited through superclasses count.
+     * static CODEC field. Interfaces inherited through superclasses count. Default methods are skipped: they are not
+     * implemented by this impl (e.g. the non-@Nats stubs on a generated NotifyListener). A generated
+     * {@code <Service>Client.NotifyListener} resolves back to {@code <Service>} for route and codec naming.
      *
      * @param impl the service implementation, must implement at least one interface
      * @throws IllegalArgumentException if any method breaks the service contract
      */
     public void register(Object impl) {
         Objects.requireNonNull(impl, "impl");
-        Set<Class<?>> interfaces = new HashSet<>();
-        collectInterfaces(impl.getClass(), interfaces);
+        Set<Class<?>> interfaces = new LinkedHashSet<>();
+        collectDirectInterfaces(impl.getClass(), interfaces);
         if (interfaces.isEmpty()) {
             throw new IllegalArgumentException("impl implements no interfaces");
         }
-        Map<String, Entry> pending = new HashMap<>();
-        for (Class<?> service : interfaces) {
-            Map<String, Method> byName = new HashMap<>();
-            for (Method method : service.getMethods()) {
+        Map<Class<?>, Map<String, Method>> methodsByService = new LinkedHashMap<>();
+        for (Class<?> iface : interfaces) {
+            Class<?> service = resolveServiceInterface(iface);
+            Map<String, Method> byName = methodsByService.computeIfAbsent(service, _ -> new HashMap<>());
+            for (Method method : iface.getMethods()) {
                 if (method.getDeclaringClass() == Object.class) {
                     continue;
                 }
-                if (byName.containsKey(method.getName())) {
+                if (method.isDefault()) {
+                    continue;
+                }
+                Method existing = byName.get(method.getName());
+                if (existing != null) {
+                    // the same inherited method seen through another interface
+                    if (Arrays.equals(existing.getParameterTypes(), method.getParameterTypes())) {
+                        continue;
+                    }
                     throw new IllegalArgumentException(
                         "overloaded method not allowed: " + service.getSimpleName() + "/" + method.getName());
                 }
                 byName.put(method.getName(), method);
             }
-            for (Method method : byName.values()) {
+        }
+        Map<String, Entry> pending = new HashMap<>();
+        for (Map.Entry<Class<?>, Map<String, Method>> serviceMethods : methodsByService.entrySet()) {
+            Class<?> service = serviceMethods.getKey();
+            for (Method method : serviceMethods.getValue().values()) {
                 boolean hasArgs = method.getParameterCount() > 0;
 
                 StructCodec<Record> argCodec = hasArgs ? argCodec(service, method.getName()) : null;
@@ -232,14 +248,33 @@ public final class InvokeRegistry {
         }
     }
 
-    private static void collectInterfaces(@Nullable Class<?> type, Set<Class<?>> into) {
+    private static void collectDirectInterfaces(@Nullable Class<?> type, Set<Class<?>> into) {
         if (type == null || type == Object.class) {
             return;
         }
         into.addAll(Arrays.asList(type.getInterfaces()));
-        collectInterfaces(type.getSuperclass(), into);
-        for (Class<?> candidate : type.getInterfaces()) {
-            collectInterfaces(candidate, into);
+        collectDirectInterfaces(type.getSuperclass(), into);
+    }
+
+    /**
+     * Maps a generated {@code <Service>Client.NotifyListener} back to {@code <Service>} so routes and codec
+     * lookups use the service name. Anything else resolves to itself.
+     */
+    private static Class<?> resolveServiceInterface(Class<?> iface) {
+        if (!iface.getSimpleName().equals("NotifyListener")) {
+            return iface;
+        }
+        Class<?> enclosing = iface.getEnclosingClass();
+        if (enclosing == null || !enclosing.getSimpleName().endsWith("Client")) {
+            return iface;
+        }
+        String serviceName = enclosing.getSimpleName().substring(0,
+            enclosing.getSimpleName().length() - "Client".length());
+        try {
+            Class<?> service = Class.forName(iface.getPackageName() + "." + serviceName);
+            return service.isInterface() ? service : iface;
+        } catch (ClassNotFoundException e) {
+            return iface;
         }
     }
 }

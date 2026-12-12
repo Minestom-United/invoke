@@ -73,6 +73,7 @@ import static net.strokkur.jap.code.expression.Expressions.string;
 import static net.strokkur.jap.code.expression.Expressions.thisExpr;
 import static net.strokkur.jap.code.expression.Expressions.variable;
 import static net.strokkur.jap.code.statement.Statements.returnStmt;
+import static net.strokkur.jap.code.statement.Statements.throwStatement;
 import static net.strokkur.jap.code.statement.Statements.variableDeclaration;
 
 /**
@@ -563,17 +564,37 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         String name = client + "$NotifyListener";
         CodeClassType type = CodeTypes.of(name);
         InterfaceBuilder builder = new InterfaceBuilder(type);
-        builder.addModifiers(Modifiers.PUBLIC);
+        builder.addModifiers(Modifiers.PUBLIC)
+            .extendsInterfaces(CodeTypes.of(service));
 
+        // @Nats methods are inherited from the service, so implementers of
+        // NotifyListener get them as real overrides (IDE go-to-implementation
+        // from the service finds them). Non-@Nats methods are not part of a
+        // notification listener, so they get a default that throws.
         for (MethodModel method : methods) {
-            if (!method.isNats) continue;
-            System.out.println("DOING METHOD "+method.name);
-            builder.addMethods(addMethod(null, method, clientName, service, pathPrefix, pkg, true, false));
+            if (method.isNats) continue;
+            builder.addMethods(defaultThrowMethod(method));
         }
 
         CodeInterface codeInterface = builder.toInterface();
         classBuilder.addNestedClasses(codeInterface);
         return codeInterface;
+    }
+
+    private ConvertToMethod defaultThrowMethod(MethodModel method) {
+        MethodBuilder builder = new MethodBuilder(method.name)
+            .setReturnType(method.returnType)
+            .addModifiers(Modifiers.DEFAULT)
+            .addAnnotations(JavaTypes.OVERRIDE);
+
+        for (ParameterModel parameter : method.parameters) {
+            builder.addParameter(parameter.type, parameter.name);
+        }
+
+        builder.setCode(throwStatement(
+            ctorInvocation(CodeTypes.of(UnsupportedOperationException.class))
+                .addParameters(string(method.name + " is not a @Nats method and is not implemented by NotifyListener"))));
+        return builder;
     }
 
     private static String serviceSimpleNameOf(String serviceCanonical) {
