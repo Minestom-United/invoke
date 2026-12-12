@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import dev.minestomUnited.invoke.examples.ChatMessageService.Action;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,6 +31,18 @@ class ChatMessageServiceTest {
         assertEquals(
             "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"player_id\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{}}",
             loopbackNats.lastData);
+
+        registry.register(new ChatMessageServiceClient.NotifyListener() {
+            @Override
+            public void chatAction(UUID id, UUID player_id, @Nullable ChatMessageService.Action action) {
+
+            }
+
+            @Override
+            public void chatMessageNoArgs() {
+
+            }
+        });
     }
 
     @Test

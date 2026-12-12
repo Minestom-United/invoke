@@ -31,11 +31,15 @@ import net.strokkur.jap.code.annotations.CodeAnnotation;
 import net.strokkur.jap.code.classmodel.CodeClass;
 import net.strokkur.jap.code.classmodel.CodeClassLike;
 import net.strokkur.jap.code.classmodel.CodeField;
+import net.strokkur.jap.code.classmodel.CodeInterface;
 import net.strokkur.jap.code.classmodel.CodeRecord;
 import net.strokkur.jap.code.classmodel.builder.ClassBuilder;
+import net.strokkur.jap.code.classmodel.builder.InterfaceBuilder;
 import net.strokkur.jap.code.classmodel.builder.MethodBuilder;
 import net.strokkur.jap.code.classmodel.builder.RecordBuilder;
+import net.strokkur.jap.code.convert.ConvertToClassType;
 import net.strokkur.jap.code.convert.ConvertToExpression;
+import net.strokkur.jap.code.convert.ConvertToMethod;
 import net.strokkur.jap.code.convert.ConvertToStatement;
 import net.strokkur.jap.code.convert.ConvertToType;
 import net.strokkur.jap.code.expression.Invocation;
@@ -83,15 +87,13 @@ import static net.strokkur.jap.code.statement.Statements.variableDeclaration;
  * different package needs no imports.
  */
 @SupportedAnnotationTypes({
-    InvokeProcessor.SERVICE_ANNOTATION,
-    InvokeProcessor.RUNTIME_SERVICE_ANNOTATION,
+    "dev.minestomUnited.invoke.InvokeService",
+    "dev.minestomUnited.invoke.runtime.InvokeService",
 })
 @SupportedOptions("invoke.clientSuffix")
 @SupportedSourceVersion(SourceVersion.RELEASE_25)
 public class InvokeProcessor extends AbstractProcessor implements SourceMapProcessor {
 
-    public static final String SERVICE_ANNOTATION = "dev.minestomUnited.invoke.InvokeService";
-    public static final String RUNTIME_SERVICE_ANNOTATION = "dev.minestomUnited.invoke.runtime.InvokeService";
 
     static final String OPTION_CLIENT_SUFFIX = "invoke.clientSuffix";
     static final String DEFAULT_CLIENT_SUFFIX = "Client";
@@ -398,85 +400,103 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         }
 
         for (MethodModel method : methods) {
-            String path = method.isNats ?
-                clientName.replace("Client", "") + "." + method.name() :
-                "/" + serviceSimpleNameOf(service) + "/" + method.name;
-            if (pathPrefix != null || method.pathPrefix != null) {
-                String prefix = "null";
-                if (pathPrefix != null) {
-                    prefix = pathPrefix;
-                }
-                if (method.pathPrefix != null) {
-                    prefix = method.pathPrefix;
-                }
-                prefix = method.isNats ? prefix.replace('/', '.') :
-                    prefix.replace('.', '/');
-                prefix = stripTrailingSlash(prefix);
+            builder.addMethods(addMethod(builder, method, clientName, service, pathPrefix, pkg, false, true));
+        }
 
-                if (method.isNats && !prefix.endsWith(".")) {
-                    prefix = prefix + ".";
-                }
-                path = prefix + path;
-                if (!method.isNats && !path.startsWith("/")) {
-                    path = "/" + path;
-                }
-            }
-
-            MethodBuilder methodBuilder = new MethodBuilder(method.name)
-                .addAnnotations(JavaTypes.OVERRIDE)
-                .addModifiers(Modifiers.PUBLIC)
-                .setReturnType(method.returnType);
-
-            for (ParameterModel parameter : method.parameters) {
-                methodBuilder.addParameter(parameter.type, parameter.name);
-            }
-
-            List<ConvertToStatement> code = new ArrayList<>();
-            code.add(variableDeclaration(JavaTypes.STRING, "__path", string(path)));
-
-            ConvertToExpression returnCodec = method.returnsVoid ? nullExpr() :
-                generateResultCodeRecordForService(builder, pkg + "." + clientName, method).chainField("CODEC");
-
-            if (method.hasArgs) {
-                CodeRecord argsRecord = generateArgCodecRecordForService(builder, pkg + "." + clientName, method);
-
-                ConvertToExpression[] args = method.parameters.stream()
-                    .map(it -> variable(it.name)).toArray(ConvertToExpression[]::new);
-                code.add(variableDeclaration(argsRecord.toType(), "__args",
-                    argsRecord.toType().ctor(args)
-                ));
-
-                Invocation callMethod = thisExpr()
-                    .chainField(method.isNats ? "natsClient" : "client").chainMethod("call", variable("__path"),
-                        argsRecord.chainField("CODEC"), variable("__args"), returnCodec).toMethodInvocation();
-
-                if (method.returnsVoid) {
-                    code.add(callMethod);
-                } else {
-                    code.add(returnStmt(callMethod.chainMethod("value")));
-                }
-            } else {
-                if (method.returnsVoid) {
-                    code.add(thisExpr().chainField(method.isNats ? "natsClient" : "client")
-                        .chainMethod("call", variable("__path")));
-                } else {
-                    code.add(returnStmt(thisExpr().chainField(method.isNats ? "natsClient" : "client")
-                        .chainMethod("call", variable("__path"), returnCodec).chainMethod("value")));
-                }
-            }
-
-            methodBuilder.setCode(code.toArray(ConvertToStatement[]::new));
-            builder.addMethods(methodBuilder);
+        if (hasNats) {
+            generateNotifyInterface(builder, clientName, pkg + "." + clientName, service, pathPrefix, pkg, methods);
         }
 
         return builder.toClass();
     }
 
-    private CodeRecord generateArgCodecRecordForService(ClassBuilder classBuilder, String clientPath,
-        MethodModel method) {
+    private ConvertToMethod addMethod(@Nullable ClassBuilder classBuilder, MethodModel method, String clientName,
+        String service, @Nullable String pathPrefix, String pkg, boolean alreadyExist, boolean impl) {
+        String path = method.isNats ?
+            clientName.replace("Client", "") + "." + method.name() :
+            "/" + serviceSimpleNameOf(service) + "/" + method.name;
+        if (pathPrefix != null || method.pathPrefix != null) {
+            String prefix = "null";
+            if (pathPrefix != null) {
+                prefix = pathPrefix;
+            }
+            if (method.pathPrefix != null) {
+                prefix = method.pathPrefix;
+            }
+            prefix = method.isNats ? prefix.replace('/', '.') :
+                prefix.replace('.', '/');
+            prefix = stripTrailingSlash(prefix);
+
+            if (method.isNats && !prefix.endsWith(".")) {
+                prefix = prefix + ".";
+            }
+            path = prefix + path;
+            if (!method.isNats && !path.startsWith("/")) {
+                path = "/" + path;
+            }
+        }
+
+        MethodBuilder builder = new MethodBuilder(method.name)
+            .setReturnType(method.returnType);
+
+        for (ParameterModel parameter : method.parameters) {
+            builder.addParameter(parameter.type, parameter.name);
+        }
+        if (!impl) {
+            return builder;
+        }
+        builder.addAnnotations(JavaTypes.OVERRIDE);
+        builder.addModifiers(Modifiers.PUBLIC);
+
+        List<ConvertToStatement> code = new ArrayList<>();
+        code.add(variableDeclaration(JavaTypes.STRING, "__path", string(path)));
+
+        ConvertToExpression returnCodec = method.returnsVoid ? nullExpr() :
+            generateResultCodeRecordForService(classBuilder, pkg + "." + clientName, method, alreadyExist).chainField(
+                "CODEC");
+
+        if (method.hasArgs) {
+            ConvertToClassType argsRecord = generateArgCodecRecordForService(classBuilder, pkg + "." + clientName,
+                method,
+                alreadyExist);
+
+            ConvertToExpression[] args = method.parameters.stream()
+                .map(it -> variable(it.name)).toArray(ConvertToExpression[]::new);
+            code.add(variableDeclaration(argsRecord.toType(), "__args",
+                argsRecord.toType().ctor(args)
+            ));
+
+            Invocation callMethod = thisExpr()
+                .chainField(method.isNats ? "natsClient" : "client").chainMethod("call", variable("__path"),
+                    argsRecord.chainField("CODEC"), variable("__args"), returnCodec).toMethodInvocation();
+
+            if (method.returnsVoid) {
+                code.add(callMethod);
+            } else {
+                code.add(returnStmt(callMethod.chainMethod("value")));
+            }
+        } else {
+            if (method.returnsVoid) {
+                code.add(thisExpr().chainField(method.isNats ? "natsClient" : "client")
+                    .chainMethod("call", variable("__path")));
+            } else {
+                code.add(returnStmt(thisExpr().chainField(method.isNats ? "natsClient" : "client")
+                    .chainMethod("call", variable("__path"), returnCodec).chainMethod("value")));
+            }
+        }
+
+        builder.setCode(code.toArray(ConvertToStatement[]::new));
+        return builder;
+    }
+
+    private ConvertToClassType generateArgCodecRecordForService(@Nullable ClassBuilder classBuilder, String clientPath,
+        MethodModel method, boolean alreadyExist) {
         String subClass = Character.toUpperCase(method.name.charAt(0)) + method.name.substring(1);
         String name = clientPath + "$" + subClass + "Args";
         CodeClassType type = CodeTypes.of(name);
+        if (alreadyExist) {
+            return type.toClassType();
+        }
         RecordBuilder builder = CodeRecord.builder(name).addModifiers(Modifiers.PUBLIC);
         for (ParameterModel parameter : method.parameters) {
             builder.addComponent(parameter.type, parameter.name);
@@ -503,15 +523,20 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                     codecParameters.toArray(ConvertToExpression[]::new))));
 
         CodeRecord record = builder.toRecord();
+        assert classBuilder != null;
         classBuilder.addNestedClasses(record);
         return record;
     }
 
-    private CodeRecord generateResultCodeRecordForService(ClassBuilder classBuilder, String clientPath,
-        MethodModel method) {
+    private ConvertToClassType generateResultCodeRecordForService(@Nullable ClassBuilder classBuilder,
+        String clientPath,
+        MethodModel method, boolean alreadyExist) {
         String subClass = Character.toUpperCase(method.name.charAt(0)) + method.name.substring(1);
         String name = clientPath + "$" + subClass + "Result";
         CodeClassType type = CodeTypes.of(name);
+        if (alreadyExist) {
+            return type;
+        }
         RecordBuilder builder = CodeRecord.builder(name).addModifiers(Modifiers.PUBLIC);
         builder.addComponent(method.returnType, "value");
 
@@ -528,8 +553,27 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                     )));
 
         CodeRecord record = builder.toRecord();
+        assert classBuilder != null;
         classBuilder.addNestedClasses(record);
         return record;
+    }
+
+    private CodeInterface generateNotifyInterface(ClassBuilder classBuilder, String clientName, String client,
+        String service, @Nullable String pathPrefix, String pkg, List<MethodModel> methods) {
+        String name = client + "$NotifyListener";
+        CodeClassType type = CodeTypes.of(name);
+        InterfaceBuilder builder = new InterfaceBuilder(type);
+        builder.addModifiers(Modifiers.PUBLIC);
+
+        for (MethodModel method : methods) {
+            if (!method.isNats) continue;
+            System.out.println("DOING METHOD "+method.name);
+            builder.addMethods(addMethod(null, method, clientName, service, pathPrefix, pkg, true, false));
+        }
+
+        CodeInterface codeInterface = builder.toInterface();
+        classBuilder.addNestedClasses(codeInterface);
+        return codeInterface;
     }
 
     private static String serviceSimpleNameOf(String serviceCanonical) {
