@@ -405,7 +405,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         }
 
         if (hasNats) {
-            generateNotifyInterface(builder, clientName, pkg + "." + clientName, service, pathPrefix, pkg, methods);
+            generateNotifyInterface(builder, pkg + "." + clientName, service, methods);
         }
 
         return builder.toClass();
@@ -559,8 +559,8 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         return record;
     }
 
-    private CodeInterface generateNotifyInterface(ClassBuilder classBuilder, String clientName, String client,
-        String service, @Nullable String pathPrefix, String pkg, List<MethodModel> methods) {
+    private CodeInterface generateNotifyInterface(ClassBuilder classBuilder, String client, String service,
+        List<MethodModel> methods) {
         String name = client + "$NotifyListener";
         CodeClassType type = CodeTypes.of(name);
         InterfaceBuilder builder = new InterfaceBuilder(type);
@@ -593,7 +593,8 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
 
         builder.setCode(throwStatement(
             ctorInvocation(CodeTypes.of(UnsupportedOperationException.class))
-                .addParameters(string(method.name + " is not a @Nats method and is not implemented by NotifyListener"))));
+                .addParameters(
+                    string(method.name + " is not a @Nats method and is not implemented by NotifyListener"))));
         return builder;
     }
 
@@ -614,7 +615,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
 
     @Nullable
     private FoundCodec findCodecOverride(SourceMethodParameter parameter) {
-        SourceAnnotation annotation = parameter.findAnnotation(Codec.class).orElse(null);
+        SourceAnnotation annotation = parameter.findAnnotationInherited(Codec.class).orElse(null);
         if (annotation == null) {
             return null;
         }
