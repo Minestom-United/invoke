@@ -405,7 +405,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             builder.addMethods(addMethod(builder, method, clientName, service, pathPrefix, pkg, false, true));
         }
 
-        if (hasNats) {
+        if (hasNats && hasHttp) {
             generateNotifyInterface(builder, pkg + "." + clientName, service, methods);
         }
 
