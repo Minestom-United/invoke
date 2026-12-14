@@ -1,5 +1,6 @@
 package dev.minestomUnited.invoke.types;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -33,7 +34,9 @@ public class KnownTypes {
         Map.entry(CodeTypes.of(long[].class), new FoundCodec(InvokeTypes.CODEC, "LONG_ARRAY")),
         Map.entry(CodeTypes.of(UUID.class), new FoundCodec(InvokeTypes.CODEC, "UUID_STRING")),
         Map.entry(CodeTypes.of(BinaryTag.class), new FoundCodec(InvokeTypes.CODEC, "NBT")),
-        Map.entry(CodeTypes.of(CompoundBinaryTag.class), new FoundCodec(InvokeTypes.CODEC, "NBT_COMPOUND"))
+        Map.entry(CodeTypes.of(CompoundBinaryTag.class), new FoundCodec(InvokeTypes.CODEC, "NBT_COMPOUND")),
+        // Common JDK types
+        Map.entry(CodeTypes.of(Instant.class), new FoundCodec(InvokeTypes.INVOKE_CODECS, "INSTANT"))
     );
 
     @Nullable
