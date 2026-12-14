@@ -56,6 +56,7 @@ import net.strokkur.jap.source.annotation.AnnotationsHolder;
 import net.strokkur.jap.source.annotation.SourceAnnotation;
 import net.strokkur.jap.source.classmodel.SourceClass;
 import net.strokkur.jap.source.classmodel.SourceClassLike;
+import net.strokkur.jap.source.classmodel.SourceEnum;
 import net.strokkur.jap.source.classmodel.SourceField;
 import net.strokkur.jap.source.classmodel.SourceInterface;
 import net.strokkur.jap.source.classmodel.SourceMethod;
@@ -608,6 +609,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             case SourceClass c -> c.fields();
             case SourceInterface i -> i.staticFields();
             case SourceRecord r -> r.staticFields();
+            case SourceEnum e -> e.staticFields();
             default -> List.of();
         };
         return all.stream().filter(f -> f.modifiers().contains(Modifiers.STATIC)).toList();

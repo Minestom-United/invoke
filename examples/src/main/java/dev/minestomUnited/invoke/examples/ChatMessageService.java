@@ -14,12 +14,20 @@ import org.jetbrains.annotations.Nullable;
 @PathPrefix("chat")
 public interface ChatMessageService {
 
+    enum Type {
+        GLOBAL,
+        PERSONAL;
+        public static final net.minestom.server.codec.Codec<Type> CODEC = net.minestom.server.codec.Codec.Enum(
+            Type.class);
+    }
+
     @Nats
     @PathPrefix("chat/action")
     void chatAction(
         UUID id,
         @Name("player_id") @Codec(value = ChatMessageService.class, field = "UUID_CODEC") UUID playerId,
-        @Nullable Action action
+        @Nullable Action action,
+        Type type
     );
 
     interface Action {
@@ -40,7 +48,7 @@ public interface ChatMessageService {
     class Example implements ChatMessageService {
 
         @Override
-        public void chatAction(UUID id, UUID playerId, @Nullable Action action) {
+        public void chatAction(UUID id, UUID playerId, @Nullable Action action, Type type) {
         }
 
         @Override

@@ -3,6 +3,7 @@ package dev.minestomUnited.invoke.examples;
 import java.util.UUID;
 
 import dev.minestomUnited.invoke.examples.ChatMessageService.Action;
+import dev.minestomUnited.invoke.examples.ChatMessageService.Type;
 import dev.minestomUnited.invoke.runtime.InvokeRegistry;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -24,17 +25,18 @@ class ChatMessageServiceTest {
         client.chatAction(UUID.fromString("e0c001e7-1bfe-479a-9d3d-ead990f61b7b"),
             UUID.fromString("1e27cf68-9d59-45ba-8190-e4b55fabaf57"),
             new Action() {
-            }
+            },
+            Type.GLOBAL
         );
 
         assertEquals("chat.action.ChatMessageService.chatAction", loopbackNats.lastSubject);
         assertEquals(
-            "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"player_id\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{}}",
+            "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"player_id\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{},\"type\":\"global\"}",
             loopbackNats.lastData);
 
         registry.register(new ChatMessageServiceClient.NotifyListener() {
             @Override
-            public void chatAction(UUID id, UUID playerId, @Nullable ChatMessageService.Action action) {
+            public void chatAction(UUID id, UUID playerId, @Nullable ChatMessageService.Action action, Type type) {
 
             }
 
@@ -51,7 +53,7 @@ class ChatMessageServiceTest {
         UUID[] receivedId = new UUID[1];
         registry.register(new ChatMessageServiceClient.NotifyListener() {
             @Override
-            public void chatAction(UUID id, UUID playerId, @Nullable ChatMessageService.Action action) {
+            public void chatAction(UUID id, UUID playerId, @Nullable ChatMessageService.Action action, Type type) {
                 receivedId[0] = id;
             }
 
@@ -62,7 +64,7 @@ class ChatMessageServiceTest {
         });
 
         var result = registry.dispatch("ChatMessageService", "chatAction",
-            "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"player_id\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{}}");
+            "{\"id\":\"e0c001e7-1bfe-479a-9d3d-ead990f61b7b\",\"player_id\":\"1e27cf68-9d59-45ba-8190-e4b55fabaf57\",\"action\":{},\"type\":\"global\"}");
 
         assertEquals(200, result.status());
         assertEquals(UUID.fromString("e0c001e7-1bfe-479a-9d3d-ead990f61b7b"), receivedId[0]);
