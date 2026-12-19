@@ -26,7 +26,6 @@ import javax.annotation.processing.SupportedSourceVersion;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
-import net.strokkur.jap.code.CodeGenUtil;
 import net.strokkur.jap.code.annotations.CodeAnnotation;
 import net.strokkur.jap.code.classmodel.CodeClass;
 import net.strokkur.jap.code.classmodel.CodeClassLike;
@@ -260,18 +259,16 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
     private void generateClient(CodeClassType service, List<MethodModel> methods, boolean hasNats, boolean hasHttp,
         @Nullable String pathPrefix)
         throws IOException {
-        CodeGenUtil genUtil = new CodeGenUtil(this);
-
-        CodeClassLike generated = renderClient(
+        ClientSource generated = renderClient(
             service.codePackage().path(),
             service.fullyQualifiedName(),
             service.simpleName() + clientSuffix,
             methods, hasNats, hasHttp, pathPrefix
         );
-        genUtil.printJavaFile(generated);
+        generated.writeTo(processingEnv.getFiler());
     }
 
-    private CodeClassLike renderClient(String pkg, String service, String clientName,
+    private ClientSource renderClient(String pkg, String service, String clientName,
         List<MethodModel> methods, boolean hasNats, boolean hasHttp, @Nullable String pathPrefix) {
         CodeClassType type = CodeTypes.of(pkg + "." + clientName);
 
@@ -401,19 +398,20 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             );
         }
 
+        List<CodeClassLike> nestedTypes = new ArrayList<>();
         for (MethodModel method : methods) {
-            builder.addMethods(addMethod(builder, method, clientName, service, pathPrefix, pkg, false, true));
+            builder.addMethods(addMethod(nestedTypes, method, clientName, service, pathPrefix, pkg));
         }
 
         if (hasNats && hasHttp) {
-            generateNotifyInterface(builder, pkg + "." + clientName, service, methods);
+            nestedTypes.add(generateNotifyInterface(pkg + "." + clientName, service, methods));
         }
 
-        return builder.toClass();
+        return new ClientSource(builder.toClass(), nestedTypes);
     }
 
-    private ConvertToMethod addMethod(@Nullable ClassBuilder classBuilder, MethodModel method, String clientName,
-        String service, @Nullable String pathPrefix, String pkg, boolean alreadyExist, boolean impl) {
+    private ConvertToMethod addMethod(List<CodeClassLike> nestedTypes, MethodModel method, String clientName,
+        String service, @Nullable String pathPrefix, String pkg) {
         String path = method.isNats ?
             clientName.replace("Client", "") + "." + method.name() :
             "/" + serviceSimpleNameOf(service) + "/" + method.name;
@@ -444,9 +442,6 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         for (ParameterModel parameter : method.parameters) {
             builder.addParameter(parameter.type, parameter.name);
         }
-        if (!impl) {
-            return builder;
-        }
         builder.addAnnotations(JavaTypes.OVERRIDE);
         builder.addModifiers(Modifiers.PUBLIC);
 
@@ -454,13 +449,12 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         code.add(variableDeclaration(JavaTypes.STRING, "__path", string(path)));
 
         ConvertToExpression returnCodec = method.returnsVoid ? nullExpr() :
-            generateResultCodeRecordForService(classBuilder, pkg + "." + clientName, method, alreadyExist).chainField(
+            generateResultCodeRecordForService(nestedTypes, pkg + "." + clientName, method).chainField(
                 "CODEC");
 
         if (method.hasArgs) {
-            ConvertToClassType argsRecord = generateArgCodecRecordForService(classBuilder, pkg + "." + clientName,
-                method,
-                alreadyExist);
+            ConvertToClassType argsRecord = generateArgCodecRecordForService(nestedTypes, pkg + "." + clientName,
+                method);
 
             ConvertToExpression[] args = method.parameters.stream()
                 .map(it -> variable(it.name)).toArray(ConvertToExpression[]::new);
@@ -491,14 +485,11 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         return builder;
     }
 
-    private ConvertToClassType generateArgCodecRecordForService(@Nullable ClassBuilder classBuilder, String clientPath,
-        MethodModel method, boolean alreadyExist) {
+    private ConvertToClassType generateArgCodecRecordForService(List<CodeClassLike> nestedTypes, String clientPath,
+        MethodModel method) {
         String subClass = Character.toUpperCase(method.name.charAt(0)) + method.name.substring(1);
         String name = clientPath + "$" + subClass + "Args";
         CodeClassType type = CodeTypes.of(name);
-        if (alreadyExist) {
-            return type.toClassType();
-        }
         RecordBuilder builder = CodeRecord.builder(name).addModifiers(Modifiers.PUBLIC);
         for (ParameterModel parameter : method.parameters) {
             builder.addComponent(parameter.type, parameter.name);
@@ -525,20 +516,16 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                     codecParameters.toArray(ConvertToExpression[]::new))));
 
         CodeRecord record = builder.toRecord();
-        assert classBuilder != null;
-        classBuilder.addNestedClasses(record);
+        nestedTypes.add(record);
         return record;
     }
 
-    private ConvertToClassType generateResultCodeRecordForService(@Nullable ClassBuilder classBuilder,
+    private ConvertToClassType generateResultCodeRecordForService(List<CodeClassLike> nestedTypes,
         String clientPath,
-        MethodModel method, boolean alreadyExist) {
+        MethodModel method) {
         String subClass = Character.toUpperCase(method.name.charAt(0)) + method.name.substring(1);
         String name = clientPath + "$" + subClass + "Result";
         CodeClassType type = CodeTypes.of(name);
-        if (alreadyExist) {
-            return type;
-        }
         RecordBuilder builder = CodeRecord.builder(name).addModifiers(Modifiers.PUBLIC);
         builder.addComponent(method.returnType, "value");
 
@@ -555,12 +542,11 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
                     )));
 
         CodeRecord record = builder.toRecord();
-        assert classBuilder != null;
-        classBuilder.addNestedClasses(record);
+        nestedTypes.add(record);
         return record;
     }
 
-    private CodeInterface generateNotifyInterface(ClassBuilder classBuilder, String client, String service,
+    private CodeInterface generateNotifyInterface(String client, String service,
         List<MethodModel> methods) {
         String name = client + "$NotifyListener";
         CodeClassType type = CodeTypes.of(name);
@@ -577,9 +563,7 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
             builder.addMethods(defaultThrowMethod(method));
         }
 
-        CodeInterface codeInterface = builder.toInterface();
-        classBuilder.addNestedClasses(codeInterface);
-        return codeInterface;
+        return builder.toInterface();
     }
 
     private ConvertToMethod defaultThrowMethod(MethodModel method) {
