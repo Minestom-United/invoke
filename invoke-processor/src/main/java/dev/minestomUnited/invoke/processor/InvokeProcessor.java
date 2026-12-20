@@ -412,28 +412,17 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
 
     private ConvertToMethod addMethod(List<CodeClassLike> nestedTypes, MethodModel method, String clientName,
         String service, @Nullable String pathPrefix, String pkg) {
-        String path = method.isNats ?
-            clientName.replace("Client", "") + "." + method.name() :
-            "/" + serviceSimpleNameOf(service) + "/" + method.name;
-        if (pathPrefix != null || method.pathPrefix != null) {
-            String prefix = "null";
-            if (pathPrefix != null) {
-                prefix = pathPrefix;
+        String prefix = method.pathPrefix != null ? method.pathPrefix : pathPrefix;
+        String separator = method.isNats ? "." : "/";
+        String path = serviceSimpleNameOf(service) + separator + method.name();
+        if (prefix != null) {
+            String normalized = prefix.replaceAll("^[./]+|[./]+$", "").replaceAll("[./]+", separator);
+            if (!normalized.isEmpty()) {
+                path = normalized + separator + path;
             }
-            if (method.pathPrefix != null) {
-                prefix = method.pathPrefix;
-            }
-            prefix = method.isNats ? prefix.replace('/', '.') :
-                prefix.replace('.', '/');
-            prefix = stripTrailingSlash(prefix);
-
-            if (method.isNats && !prefix.endsWith(".")) {
-                prefix = prefix + ".";
-            }
-            path = prefix + path;
-            if (!method.isNats && !path.startsWith("/")) {
-                path = "/" + path;
-            }
+        }
+        if (!method.isNats) {
+            path = "/" + path;
         }
 
         MethodBuilder builder = new MethodBuilder(method.name)
@@ -699,10 +688,6 @@ public class InvokeProcessor extends AbstractProcessor implements SourceMapProce
         }
         GenericEnclosure enclosure = type.genericTypes().get(index).enclosure();
         return enclosure == null ? null : enclosure.encloses();
-    }
-
-    private static String stripTrailingSlash(String baseUrl) {
-        return baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
     @Override

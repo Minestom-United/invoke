@@ -18,7 +18,16 @@ public interface NullableService {
 
     NoteResult save(String id, @Nullable String maybe);
 
+    @Nullable
+    String echo(@Nullable String value);
+
     class Example implements NullableService {
+
+        @Override
+        public @Nullable String echo(@Nullable String value) {
+            return value;
+        }
+
         @Override
         public NoteResult save(String id, @Nullable String maybe) {
             return new NoteResult(id, maybe);

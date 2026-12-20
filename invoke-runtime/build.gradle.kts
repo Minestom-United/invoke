@@ -26,3 +26,8 @@ java {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Exercise custom client names here while the examples cover the default suffix.
+tasks.compileTestJava {
+    options.compilerArgs.add("-Ainvoke.clientSuffix=Stub")
+}

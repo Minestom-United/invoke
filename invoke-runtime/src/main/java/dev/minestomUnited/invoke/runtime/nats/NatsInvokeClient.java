@@ -1,5 +1,6 @@
 package dev.minestomUnited.invoke.runtime.nats;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes;
@@ -26,7 +27,7 @@ public class NatsInvokeClient {
         String data = argCodec == null ? "none" : InvokeEnvelopes.encodeRecord(argCodec, Objects.requireNonNull(args));
 
         if (connection != null) {
-            connection.publish(subject, data.getBytes());
+            connection.publish(subject, data.getBytes(StandardCharsets.UTF_8));
         }
     }
 }

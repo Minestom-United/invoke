@@ -16,6 +16,13 @@ class NullableServiceTest {
     }
 
     @Test
+    void nullableResultRoundTrips() {
+        NullableServiceClient client = lobby();
+        assertNull(client.echo(null));
+        assertEquals("hello", client.echo("hello"));
+    }
+
+    @Test
     void nullEchoesEndToEndThroughClientAndRegistry() {
         NullableService.NoteResult out = lobby().save("x", null);
         assertEquals("x", out.id());

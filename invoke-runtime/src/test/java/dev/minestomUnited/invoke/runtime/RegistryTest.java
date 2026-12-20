@@ -1,6 +1,6 @@
 package dev.minestomUnited.invoke.runtime;
 
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,7 +28,7 @@ class RegistryTest {
     }
 
     private static InvokeRegistry registry() {
-        InvokeRegistry registry = new InvokeRegistry();
+        InvokeRegistry registry = new InvokeRegistry("Stub");
         registry.register(new Reviews());
         return registry;
     }
@@ -83,9 +83,10 @@ class RegistryTest {
 
     @Test
     void badArgsShapeMapsTo400() {
-        String[] bad = {"{}", "{\"reviewId\":\"rv_abc\"}", "{\"reviewId\":[\"rv_abc\"],\"personId\":\"p_80af\"}",
+        @Nullable String[] bad = {"{}", "{\"reviewId\":\"rv_abc\"}",
+            "{\"reviewId\":[\"rv_abc\"],\"personId\":\"p_80af\"}",
             "{\"reviewId\":{\"id\":\"rv_abc\"},\"personId\":\"p_80af\"}",
-            "not json", "[1,2]", "null"};
+            null, "", "not json", "[1,2]", "null"};
         for (String body : bad) {
             InvokeRegistry.DispatchResult out =
                 registry().dispatch("ReviewService", "resolveReview", body);
@@ -97,11 +98,12 @@ class RegistryTest {
     }
 
     @Test
-    void nullReturnForNonVoidMapsTo500() {
-        InvokeRegistry registry = new InvokeRegistry();
+    void nullReturnForRequiredResultMapsTo500() {
+        InvokeRegistry registry = new InvokeRegistry("Stub");
         registry.register(new ReviewService() {
             @Override
-            public @Nullable String resolveReview(String reviewId, String personId) {
+            public String resolveReview(String reviewId, String personId) {
+                //noinspection DataFlowIssue
                 return null;
             }
 

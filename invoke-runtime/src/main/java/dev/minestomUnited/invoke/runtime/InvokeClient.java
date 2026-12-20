@@ -22,38 +22,21 @@ public record InvokeClient(String baseUrl, InvokeHttp http) {
     @Nullable
     public <A extends Record, R> R call(String path, @Nullable StructCodec<A> argCodec, @Nullable A args,
         @Nullable Codec<R> resultCodec) {
-        SharedResponse response = callShared(path, argCodec, args);
-        Envelope envelope = response.envelope();
-
-        if (envelope instanceof Envelope.Error(int code, String message)) throw new InvokeException(code, message);
+        Envelope envelope = callShared(path, argCodec, args).envelope();
         String payload = ((Envelope.Result) envelope).payloadJson();
-        if ("null".equals(payload)) {
+        if (resultCodec == null) {
             return null;
         }
         try {
-            assert resultCodec != null;
             return InvokeEnvelopes.decodeRecord(resultCodec, payload);
-        } catch (InvokeException e) {
-            throw new InvokeException(500, "invoke: failed to decode result for " + path);
+        } catch (RuntimeException e) {
+            throw new InvokeException(500, "invoke: failed to decode result for " + path, e);
         }
     }
 
     @Nullable
     public <R> R call(String path, @Nullable StructCodec<R> resultCodec) {
-        SharedResponse response = callShared(path, null, null);
-        Envelope envelope = response.envelope();
-
-        if (envelope instanceof Envelope.Error(int code, String message)) throw new InvokeException(code, message);
-        String payload = ((Envelope.Result) envelope).payloadJson();
-        if ("null".equals(payload)) {
-            return null;
-        }
-        try {
-            assert resultCodec != null;
-            return InvokeEnvelopes.decodeRecord(resultCodec, payload);
-        } catch (InvokeException e) {
-            throw new InvokeException(500, "invoke: failed to decode result for " + path);
-        }
+        return call(path, null, null, resultCodec);
     }
 
     public void call(String path) {
