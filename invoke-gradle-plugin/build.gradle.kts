@@ -40,3 +40,22 @@ gradlePlugin {
         }
     }
 }
+
+publishing {
+    repositories {
+        maven {
+            name = "MinestomUnitedRepository"
+            url = uri(
+                if (version.toString().endsWith("-SNAPSHOT"))
+                    "https://repo.minestom-united.dev/snapshots"
+                else "https://repo.minestom-united.dev/releases"
+            )
+            credentials {
+                username = providers.gradleProperty("MinestomUnitedRepositoryUsername")
+                    .orElse(providers.environmentVariable("REPO_USERNAME")).orNull
+                password = providers.gradleProperty("MinestomUnitedRepositoryPassword")
+                    .orElse(providers.environmentVariable("REPO_PASSWORD")).orNull
+            }
+        }
+    }
+}

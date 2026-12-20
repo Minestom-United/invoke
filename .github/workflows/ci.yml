@@ -88,7 +88,8 @@ jobs:
         run: >
           ./gradlew
           publishAllPublicationsToMavenCentralRepository
-        #We don't publish plugin snapshots to the Gradle Plugin Portal since they only accept releases
+          publishAllPublicationsToMinestomUnitedRepositoryRepository
+          :invoke-gradle-plugin:publishAllPublicationsToMinestomUnitedRepositoryRepository
         env:
           REPO_USERNAME: ${{ secrets.REPO_USERNAME }}
           REPO_PASSWORD: ${{ secrets.REPO_PASSWORD }}
@@ -102,6 +103,7 @@ jobs:
         run: >
           ./gradlew
           publishAllPublicationsToMavenCentralRepository
+          publishAllPublicationsToMinestomUnitedRepositoryRepository
           :invoke-gradle-plugin:publishPlugins
         env:
           REPO_USERNAME: ${{ secrets.REPO_USERNAME }}
