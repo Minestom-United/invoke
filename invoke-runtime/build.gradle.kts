@@ -1,6 +1,6 @@
 plugins {
     `java-library`
-    alias(libs.plugins.vanniktech.publish)
+    alias(libs.plugins.publish)
 }
 
 group = "dev.minestom-united"
@@ -10,7 +10,7 @@ repositories {
 }
 
 dependencies {
-    api("io.nats:jnats:2.27.0")
+    api(libs.nats)
     api(libs.minestom.codec)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

@@ -1,7 +1,7 @@
 plugins {
     `java-library`
-    alias(libs.plugins.vanniktech.publish)
-    id("com.gradleup.shadow") version "9.6.1"
+    alias(libs.plugins.publish)
+    alias(libs.plugins.shadow)
 }
 
 group = "dev.minestom-united"
@@ -12,9 +12,9 @@ repositories {
 }
 
 dependencies {
-    compileOnly("net.strokkur.japutil:code-gen:0.1.5-SNAPSHOT")
-    compileOnly("net.strokkur.japutil:source-map:0.1.5-SNAPSHOT")
-    compileOnly("org.jetbrains:annotations:26.1.0")
+    compileOnly(libs.codeGen)
+    compileOnly(libs.sourceMap)
+    compileOnly(libs.jetbrainsAnnotations)
     compileOnly(libs.minestom.codec)
 
     testImplementation(platform(libs.junit.bom))
