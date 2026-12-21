@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import dev.minestomUnited.invoke.runtime.InvokeEnvelopes.Envelope;
 import dev.minestomUnited.invoke.runtime.InvokeHttp.Response;
+import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,24 +19,24 @@ public record InvokeClient(String baseUrl, InvokeHttp http) {
         return baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
-    public <R extends Record> R call(String path, StructCodec<R> resultCodec) {
-        return call(path, null, null, resultCodec);
-    }
-
-    public <A extends Record, R extends Record> R call(String path, @Nullable StructCodec<A> argCodec, @Nullable A args,
-        StructCodec<R> resultCodec) {
-        SharedResponse response = callShared(path, argCodec, args);
-        Envelope envelope = response.envelope();
-
-        if (envelope instanceof Envelope.Error(int code, String message)) throw new InvokeException(code, message);
+    @Nullable
+    public <A extends Record, R> R call(String path, @Nullable StructCodec<A> argCodec, @Nullable A args,
+        @Nullable Codec<R> resultCodec) {
+        Envelope envelope = callShared(path, argCodec, args).envelope();
         String payload = ((Envelope.Result) envelope).payloadJson();
-        if ("null".equals(payload))
-            throw new InvokeException(500, "invoke: null result for " + path);
+        if (resultCodec == null) {
+            return null;
+        }
         try {
             return InvokeEnvelopes.decodeRecord(resultCodec, payload);
-        } catch (InvokeException e) {
-            throw new InvokeException(500, "invoke: failed to decode result for " + path);
+        } catch (RuntimeException e) {
+            throw new InvokeException(500, "invoke: failed to decode result for " + path, e);
         }
+    }
+
+    @Nullable
+    public <R> R call(String path, @Nullable StructCodec<R> resultCodec) {
+        return call(path, null, null, resultCodec);
     }
 
     public void call(String path) {

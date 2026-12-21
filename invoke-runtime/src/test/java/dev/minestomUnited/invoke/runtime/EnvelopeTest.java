@@ -86,20 +86,4 @@ class EnvelopeTest {
             assertEquals(500, thrown.code(), "body: " + body);
         }
     }
-
-    @Test
-    void goldenPayloadVectorsRoundTrip() {
-        assertRoundTrip(Fixtures.ReviewArgs.CODEC,
-            "{\"reviewId\":\"rv_abc\",\"personId\":\"p_80af\"}");
-        assertRoundTrip(Fixtures.SampleArgs.CODEC,
-            "{\"name\":\"\",\"samples\":0,\"confirmed\":false}");
-        assertRoundTrip(Fixtures.CallArgs.CODEC,
-            "{\"turn\":{\"speaker\":\"SPEAKER_01\",\"start\":1.5,\"end\":2.5},\"tags\":[\"x\"]}");
-    }
-
-    private static <T extends Record> void assertRoundTrip(
-        net.minestom.server.codec.StructCodec<T> codec, String vector) {
-        T decoded = InvokeEnvelopes.decodeRecord(codec, vector);
-        assertEquals(vector, InvokeEnvelopes.encodeRecord(codec, decoded));
-    }
 }

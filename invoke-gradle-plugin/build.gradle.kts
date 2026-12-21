@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "dev.minestom-united"
-version = "0.0.3"
+version = "0.0.4-SNAPSHOT"
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
@@ -37,6 +37,25 @@ gradlePlugin {
             description = "Generates typed JSON-RPC clients for @InvokeService Java interfaces."
             tags.set(listOf("json-rpc", "codegen", "java"))
             implementationClass = "dev.minestomUnited.invoke.plugin.InvokePlugin"
+        }
+    }
+}
+
+publishing {
+    repositories {
+        maven {
+            name = "MinestomUnitedRepository"
+            url = uri(
+                if (version.toString().endsWith("-SNAPSHOT"))
+                    "https://repo.minestom-united.dev/snapshots"
+                else "https://repo.minestom-united.dev/releases"
+            )
+            credentials {
+                username = providers.gradleProperty("MinestomUnitedRepositoryUsername")
+                    .orElse(providers.environmentVariable("REPO_USERNAME")).orNull
+                password = providers.gradleProperty("MinestomUnitedRepositoryPassword")
+                    .orElse(providers.environmentVariable("REPO_PASSWORD")).orNull
+            }
         }
     }
 }

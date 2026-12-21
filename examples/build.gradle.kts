@@ -9,7 +9,6 @@ repositories {
 
 dependencies {
     implementation(project(":invoke-runtime"))
-    implementation(libs.minestom.codec)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -17,10 +16,6 @@ dependencies {
 
 java.toolchain {
     languageVersion = JavaLanguageVersion.of(25)
-}
-
-invoke {
-    packageName = "dev.minestomUnited.examples.generated"
 }
 
 tasks.named<Test>("test") {

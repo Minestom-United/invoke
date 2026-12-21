@@ -1,22 +1,21 @@
 package dev.minestomUnited.invoke.runtime;
 
-import java.lang.reflect.Field;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
-import net.minestom.server.codec.Result;
+import dev.minestomUnited.invoke.InvokeService;
 import net.minestom.server.codec.StructCodec;
-import net.minestom.server.codec.Transcoder;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -41,59 +40,71 @@ public final class InvokeRegistry {
         }
     }
 
-    private record Entry(
-        Object impl,
-        Method method,
-        @Nullable StructCodec<Record> argCodec,
-        @Nullable StructCodec<Record> resultCodec,
-        boolean returnsVoid,
-        boolean hasArgs
-    ) {
+    private record Arguments(StructCodec<Record> codec, Method[] accessors) {
+
+        Object[] decode(String body) throws ReflectiveOperationException {
+            Record record = InvokeEnvelopes.decodeRecord(codec, body);
+            Object[] values = new Object[accessors.length];
+            for (int i = 0; i < accessors.length; i++) {
+                values[i] = accessors[i].invoke(record);
+            }
+            return values;
+        }
+    }
+
+    private record ResultBinding(StructCodec<Record> codec, Constructor<? extends Record> constructor) {
+
+    }
+
+    private record Entry(Object impl, Method method, @Nullable Arguments arguments, @Nullable ResultBinding result) {
 
     }
 
     private final Map<String, Entry> routes = new ConcurrentHashMap<>();
+    private final String clientSuffix;
 
-    /**
-     * Exposes every service method found on the impl's interfaces. Rejects the whole call with IllegalArgumentException
-     * on overloaded names, zero or multiple parameters, non-record args, non-record non-void returns, or a missing
-     * static CODEC field. Interfaces inherited through superclasses count.
-     *
-     * @param impl the service implementation, must implement at least one interface
-     * @throws IllegalArgumentException if any method breaks the service contract
-     */
+    public InvokeRegistry() {
+        this("Client");
+    }
+
+    public InvokeRegistry(String clientSuffix) {
+        this.clientSuffix = Objects.requireNonNull(clientSuffix);
+    }
+
     public void register(Object impl) {
         Objects.requireNonNull(impl, "impl");
-        Set<Class<?>> interfaces = new HashSet<>();
-        collectInterfaces(impl.getClass(), interfaces);
-        if (interfaces.isEmpty()) {
-            throw new IllegalArgumentException("impl implements no interfaces");
-        }
-        Map<String, Entry> pending = new HashMap<>();
-        for (Class<?> service : interfaces) {
-            Map<String, Method> byName = new HashMap<>();
-            for (Method method : service.getMethods()) {
-                if (method.getDeclaringClass() == Object.class) {
+        Set<Class<?>> interfaces = new LinkedHashSet<>();
+        collectDirectInterfaces(impl.getClass(), interfaces);
+
+        Map<Class<?>, Map<String, Method>> methodsByService = new LinkedHashMap<>();
+        for (Class<?> iface : interfaces) {
+            Class<?> service = resolveServiceInterface(iface);
+            if (!service.isAnnotationPresent(InvokeService.class)) continue;
+            Map<String, Method> byName = methodsByService.computeIfAbsent(service, _ -> new HashMap<>());
+            for (Method method : iface.getMethods()) {
+                if (!Modifier.isAbstract(method.getModifiers())) {
                     continue;
                 }
-                if (byName.containsKey(method.getName())) {
+                Method existing = byName.get(method.getName());
+                if (existing != null) {
+                    // the same inherited method seen through another interface
+                    if (Arrays.equals(existing.getParameterTypes(), method.getParameterTypes())) {
+                        continue;
+                    }
                     throw new IllegalArgumentException(
                         "overloaded method not allowed: " + service.getSimpleName() + "/" + method.getName());
                 }
                 byName.put(method.getName(), method);
             }
-            for (Method method : byName.values()) {
-                boolean hasArgs = method.getParameterCount() == 1;
-                validateMethod(service, method);
-                StructCodec<Record> argCodec = hasArgs ? argCodec(method.getParameterTypes()[0]) : null;
-                Entry entry = new Entry(
-                    impl,
-                    method,
-                    argCodec,
-                    resultCodec(method),
-                    method.getReturnType() == void.class,
-                    hasArgs
-                );
+        }
+        if (methodsByService.isEmpty()) {
+            throw new IllegalArgumentException("impl implements no @InvokeService interfaces");
+        }
+        Map<String, Entry> pending = new HashMap<>();
+        for (Map.Entry<Class<?>, Map<String, Method>> serviceMethods : methodsByService.entrySet()) {
+            Class<?> service = serviceMethods.getKey();
+            for (Method method : serviceMethods.getValue().values()) {
+                Entry entry = bind(impl, service, method);
                 String key = routeKey(service.getSimpleName(), method.getName());
                 if (pending.containsKey(key)) {
                     throw new IllegalArgumentException("duplicate route: " + key);
@@ -106,8 +117,8 @@ public final class InvokeRegistry {
 
     /**
      * Runs one call: unknown routes yield 404, undecodable args yield 400, an impl-thrown InvokeException keeps its
-     * code, any other impl failure yields 500 with "internal error" (the real message never leaks). A null return from
-     * a non-void method is also a 500. Never throws for bad input.
+     * code, any other impl failure yields 500 with "internal error" (the real message never leaks). Never throws for
+     * bad input.
      *
      * @param service  the service simple name, as in the route path
      * @param method   the method name, as in the route path
@@ -122,25 +133,24 @@ public final class InvokeRegistry {
         if (entry == null) {
             return error(404, "unknown method: " + service + "/" + method);
         }
-        Record args = null;
-        if (bodyJson != null) {
-            try {
-                JsonElement element = JsonParser.parseString(bodyJson);
-                assert entry.argCodec() != null;
-                Result<Record> decoded = entry.argCodec().decode(Transcoder.JSON, element);
-                if (decoded instanceof Result.Ok<Record>(Record value)) {
-                    args = value;
-                } else {
-                    return error(400, "bad args shape");
-                }
-            } catch (Exception e) {
-                return error(400, "bad args shape");
+        Object[] args;
+        try {
+            if (bodyJson == null || bodyJson.isBlank()) {
+                if (entry.arguments() != null) return error(400, "bad args shape");
+                args = new Object[0];
+            } else {
+                if (entry.arguments() == null) return error(400, "bad args shape");
+                args = entry.arguments().decode(bodyJson);
             }
+        } catch (RuntimeException e) {
+            return error(400, "bad args shape");
+        } catch (ReflectiveOperationException e) {
+            return error(500, "internal error");
         }
+
         Object returned;
         try {
-            returned = bodyJson == null ? entry.method.invoke(entry.impl) :
-                entry.method().invoke(entry.impl(), args);
+            returned = entry.method().invoke(entry.impl(), args);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
             if (cause instanceof InvokeException invoke) {
@@ -150,21 +160,21 @@ public final class InvokeRegistry {
         } catch (Exception e) {
             return error(500, "internal error");
         }
-        if (entry.returnsVoid()) {
+        ResultBinding result = entry.result();
+        if (result == null) {
             return new DispatchResult(200, InvokeEnvelopes.encodeVoidResult());
         }
-        if (returned == null) {
+        try {
+            // The generated codec decides whether a null value is permitted.
+            Record wrapper = result.constructor().newInstance(returned);
+            String payload = InvokeEnvelopes.encodeRecord(result.codec(), wrapper);
+            return new DispatchResult(200, InvokeEnvelopes.encodeResult(payload));
+        } catch (ReflectiveOperationException | RuntimeException e) {
             return error(500, "internal error");
         }
-        assert entry.resultCodec() != null;
-        Result<JsonElement> encoded = entry.resultCodec().encode(Transcoder.JSON, (Record) returned);
-        if (encoded instanceof Result.Ok<JsonElement>(JsonElement value)) {
-            return new DispatchResult(200, InvokeEnvelopes.encodeResult(value.toString()));
-        }
-        return error(500, "internal error");
     }
 
-    private static DispatchResult error(int code, String message) {
+    private static InvokeRegistry.DispatchResult error(int code, String message) {
         return new DispatchResult(code, InvokeEnvelopes.encodeError(code, message));
     }
 
@@ -172,72 +182,59 @@ public final class InvokeRegistry {
         return service + "/" + method;
     }
 
-    private static void validateMethod(Class<?> service, Method method) {
-        String where = service.getSimpleName() + "/" + method.getName();
-        if (method.getParameterCount() != 1 && method.getParameterCount() != 0) {
-            throw new IllegalArgumentException(
-                "method must take exactly one or no argument: " + where);
+    private Entry bind(Object impl, Class<?> service, Method method) {
+        String name = method.getName();
+        String prefix = service.getPackageName() + "." + service.getSimpleName() + clientSuffix + "$"
+            + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        try {
+            Arguments arguments = null;
+            if (method.getParameterCount() > 0) {
+                Class<? extends Record> type = loadRecord(service, prefix + "Args");
+                type.getConstructor(method.getParameterTypes());
+                Method[] accessors = Arrays.stream(type.getRecordComponents())
+                    .map(RecordComponent::getAccessor).toArray(Method[]::new);
+                arguments = new Arguments(loadCodec(type), accessors);
+            }
+            ResultBinding result = null;
+            if (method.getReturnType() != void.class) {
+                Class<? extends Record> type = loadRecord(service, prefix + "Result");
+                result = new ResultBinding(loadCodec(type), type.getConstructor(method.getReturnType()));
+            }
+            return new Entry(impl, method, arguments, result);
+        } catch (ReflectiveOperationException | ClassCastException e) {
+            throw new IllegalArgumentException("Cannot bind generated records for " + method, e);
         }
-        if (method.getParameterCount() == 1 && !method.getParameterTypes()[0].isRecord()) {
-            throw new IllegalArgumentException(
-                "method argument must be a record: " + where);
-        }
-        Class<?> returns = method.getReturnType();
-        if (returns != void.class && !returns.isRecord()) {
-            throw new IllegalArgumentException(
-                "method return must be a record or void: " + where);
-        }
+    }
+
+    private static Class<? extends Record> loadRecord(Class<?> service, String name) throws ClassNotFoundException {
+        return Class.forName(name, true, service.getClassLoader()).asSubclass(Record.class);
     }
 
     @SuppressWarnings("unchecked")
-    private static StructCodec<Record> argCodec(Class<?> argType) {
-        return (StructCodec<Record>) loadCodec(argType, "argument");
+    private static StructCodec<Record> loadCodec(Class<?> type) throws ReflectiveOperationException {
+        if (type.getField("CODEC").get(null) instanceof StructCodec<?> codec) {
+            return (StructCodec<Record>) codec;
+        }
+        throw new IllegalArgumentException("Missing StructCodec on " + type.getName());
     }
 
-    @Nullable
-    private static StructCodec<Record> resultCodec(Method method) {
-        if (method.getReturnType() == void.class) {
-            return null;
-        }
-        @SuppressWarnings("unchecked")
-        StructCodec<Record> codec = (StructCodec<Record>) loadCodec(method.getReturnType(), "return");
-        return codec;
-    }
-
-    private static StructCodec<?> loadCodec(Class<?> type, String kind) {
-        Field field;
-        try {
-            field = type.getDeclaredField("CODEC");
-        } catch (NoSuchFieldException e) {
-            throw new IllegalArgumentException(
-                "record " + type.getSimpleName() + " is missing CODEC (" + kind + ")");
-        }
-        if (!Modifier.isStatic(field.getModifiers()) || !StructCodec.class.isAssignableFrom(field.getType())) {
-            throw new IllegalArgumentException(
-                "record " + type.getSimpleName() + " CODEC must be a static StructCodec (" + kind + ")");
-        }
-        field.setAccessible(true);
-        try {
-            Object codec = field.get(null);
-            if (codec == null) {
-                throw new IllegalArgumentException(
-                    "record " + type.getSimpleName() + " CODEC is null (" + kind + ")");
-            }
-            return (StructCodec<?>) codec;
-        } catch (IllegalAccessException e) {
-            throw new IllegalArgumentException(
-                "record " + type.getSimpleName() + " CODEC is not accessible (" + kind + ")", e);
-        }
-    }
-
-    private static void collectInterfaces(@Nullable Class<?> type, Set<Class<?>> into) {
+    private static void collectDirectInterfaces(@Nullable Class<?> type, Set<Class<?>> into) {
         if (type == null || type == Object.class) {
             return;
         }
         into.addAll(Arrays.asList(type.getInterfaces()));
-        collectInterfaces(type.getSuperclass(), into);
-        for (Class<?> candidate : type.getInterfaces()) {
-            collectInterfaces(candidate, into);
+        collectDirectInterfaces(type.getSuperclass(), into);
+    }
+
+    /**
+     * Maps a generated {@code <Service>Client.NotifyListener} back to {@code <Service>} so routes and codec lookups use
+     * the service name. Anything else resolves to itself.
+     */
+    private static Class<?> resolveServiceInterface(Class<?> iface) {
+        if (!iface.getSimpleName().equals("NotifyListener")) {
+            return iface;
         }
+        Class<?>[] parents = iface.getInterfaces();
+        return iface.getEnclosingClass() != null && parents.length == 1 ? parents[0] : iface;
     }
 }

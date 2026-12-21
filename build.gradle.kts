@@ -1,7 +1,7 @@
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
 
 plugins {
-    alias(libs.plugins.vanniktech.publish) apply false
+    alias(libs.plugins.publish) apply false
 }
 
 subprojects {

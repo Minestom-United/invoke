@@ -1,19 +1,21 @@
 plugins {
     `java-library`
-    alias(libs.plugins.vanniktech.publish)
+    alias(libs.plugins.publish)
 }
 
-group = "dev.minestom-united.invoke"
+group = "dev.minestom-united"
 
 repositories {
     mavenCentral()
 }
 
 dependencies {
-    implementation(libs.minestom.codec)
+    api(libs.nats)
+    api(libs.minestom.codec)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testAnnotationProcessor(project(":invoke-processor"))
 }
 
 java {
@@ -23,4 +25,9 @@ java {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+// Exercise custom client names here while the examples cover the default suffix.
+tasks.compileTestJava {
+    options.compilerArgs.add("-Ainvoke.clientSuffix=Stub")
 }
